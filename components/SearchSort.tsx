@@ -3,6 +3,15 @@
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import type { SearchSort } from "../lib/search";
 
+const OPTIONS: Array<{ value: SearchSort; label: string }> = [
+  { value: "relevance", label: "Featured" },
+  { value: "price-low", label: "Price: Low to high" },
+  { value: "price-high", label: "Price: High to low" },
+  { value: "rating", label: "Avg. customer review" },
+  { value: "newest", label: "Newest arrivals" },
+  { value: "best-sellers", label: "Best sellers" },
+];
+
 export default function SearchSort() {
   const router = useRouter();
   const pathname = usePathname();
@@ -12,5 +21,16 @@ export default function SearchSort() {
     next.set("sort", value);
     router.push(`${pathname}?${next.toString()}`);
   }
-  return <label className="flex items-center gap-2 text-sm">Sort by:<select value={(params.get("sort") as SearchSort) || "relevance"} onChange={(event) => change(event.target.value)} className="rounded border border-slate-300 bg-white px-2 py-1.5"><option value="relevance">Featured</option><option value="price-low">Price: Low to high</option><option value="price-high">Price: High to low</option><option value="rating">Avg. customer review</option><option value="newest">Newest arrivals</option></select></label>;
+  return (
+    <label className="flex items-center gap-2 text-sm text-text-secondary">
+      Sort by:
+      <select
+        value={params.get("sort") ?? "relevance"}
+        onChange={(event) => change(event.target.value)}
+        className="rounded-full border border-border bg-background px-4 py-2 text-sm font-medium text-text-primary outline-none transition focus:border-accent"
+      >
+        {OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+      </select>
+    </label>
+  );
 }
