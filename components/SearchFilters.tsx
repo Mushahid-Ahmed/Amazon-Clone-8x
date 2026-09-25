@@ -4,8 +4,9 @@ import { SlidersHorizontal, X } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import type { Product } from "../types";
+import { CATEGORY_NAMES } from "../data/categories";
 
-const departments = ["Electronics", "Computers & Accessories", "Home & Kitchen", "Fashion", "Beauty & Personal Care"];
+const departments: string[] = CATEGORY_NAMES;
 const pricePresets = [{ label: "Under $25", max: 25 }, { label: "$25 to $50", min: 25, max: 50 }, { label: "$50 to $100", min: 50, max: 100 }, { label: "$100 & above", min: 100 }];
 
 export default function SearchFilters({ products }: { products: Product[] }) {

@@ -43,4 +43,10 @@ execSync(
   { stdio: "inherit", env },
 );
 execSync("npx prisma generate --schema=prisma/schema.deploy.prisma", { stdio: "inherit", env });
+
+// Runtime self-seeding only fires when the product table is empty, so catalog
+// edits in data/products.ts would otherwise never reach an already-populated
+// database. seed() upserts by product id, making this a safe reconcile step.
+console.log("[db] Syncing catalog rows to data/products.ts…");
+execSync("npx tsx prisma/seed.ts", { stdio: "inherit", env });
 console.log("[db] Done.");

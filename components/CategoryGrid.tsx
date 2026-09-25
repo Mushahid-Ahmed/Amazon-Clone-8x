@@ -1,13 +1,13 @@
 import Link from "next/link";
 import Image from "next/image";
 import { products } from "../data/products";
-import type { ProductCategory } from "../types";
+import { CATEGORIES } from "../data/categories";
 
-const categories: ProductCategory[] = ["Electronics", "Computers & Accessories", "Home & Kitchen", "Fashion", "Beauty & Personal Care"];
+const categories = CATEGORIES.map((category) => category.name);
 
 export default function CategoryGrid() {
   const cards: { title: string; items: typeof products; href: string }[] = categories.map((category) => ({ title: category, items: products.filter((product) => product.category === category).slice(0, 4), href: `/search?category=${encodeURIComponent(category)}` }));
-  cards.push({ title: "Trending in Electronics", items: products.filter((product) => product.category === "Electronics").slice(0, 4), href: "/search?category=Electronics" });
+  cards.push({ title: "Trending in Audio", items: products.filter((product) => product.category === "Audio").slice(0, 4), href: "/search?category=Audio" });
   cards.push({ title: "Top Rated", items: [...products].sort((a, b) => b.rating - a.rating).slice(0, 4), href: "/search?sort=rating" });
 
   return (

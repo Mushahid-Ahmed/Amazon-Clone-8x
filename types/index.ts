@@ -1,9 +1,10 @@
 export type ProductCategory =
-  | "Electronics"
-  | "Computers & Accessories"
-  | "Home & Kitchen"
-  | "Fashion"
-  | "Beauty & Personal Care";
+  | "Keyboards"
+  | "Monitors"
+  | "Audio"
+  | "Accessories"
+  | "Storage"
+  | "Wearables";
 
 export type PriceTier = "budget" | "mid-range" | "premium";
 
