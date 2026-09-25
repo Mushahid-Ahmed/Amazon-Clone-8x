@@ -87,7 +87,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
             <div className="rounded-2xl border border-border bg-surface px-6 py-20 text-center">
               <h2 className="text-xl font-semibold text-text-primary">No results found</h2>
               <p className="mt-2 text-sm text-text-secondary">Try adjusting your filters or searching for something else.</p>
-              <Link href="/search" className="mt-6 inline-block rounded-full bg-accent px-6 py-2.5 text-sm font-semibold text-white transition hover:bg-accent-hover">
+              <Link href="/search" className="mt-6 inline-block rounded-full bg-accent px-6 py-2.5 text-sm font-semibold text-white transition hover:bg-accent-dark">
                 Clear filters
               </Link>
             </div>

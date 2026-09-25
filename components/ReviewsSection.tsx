@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { api, ApiClientError } from "../lib/api";
 import { useStore } from "../context/StoreContext";
 import type { Product, Review } from "../types";
+import Skeleton from "./ui/Skeleton";
 
 const SORTS = [
   { id: "recent", label: "Most recent" },
@@ -19,7 +20,7 @@ const FALLBACK_REVIEWS: Review[] = [
   {
     id: "fallback-1",
     productId: "",
-    authorName: "Demo Shopper",
+    authorName: "Sample Reviewer",
     rating: 5,
     title: "Exactly what I needed",
     body: "This product works as described and feels well made. I would happily recommend it.",
@@ -29,7 +30,7 @@ const FALLBACK_REVIEWS: Review[] = [
   {
     id: "fallback-2",
     productId: "",
-    authorName: "Verified Buyer",
+    authorName: "Sample Reviewer",
     rating: 4,
     title: "Great quality and value",
     body: "Solid build and fast delivery. Setup took a few minutes but the results are worth it.",
@@ -39,12 +40,17 @@ const FALLBACK_REVIEWS: Review[] = [
 ];
 
 function Stars({ rating, label }: { rating: number; label?: string }) {
+  const rounded = Math.round(rating);
   return (
-    <p className="text-amazon-orange" aria-label={label ?? `${rating} out of 5 stars`}>
-      {"★".repeat(Math.round(rating))}{"☆".repeat(5 - Math.round(rating))}
+    <p className="text-warning" aria-label={label ?? `${rating} out of 5 stars`}>
+      {"★".repeat(rounded)}
+      <span className="text-border">{"★".repeat(5 - rounded)}</span>
     </p>
   );
 }
+
+const inputClass =
+  "mt-1 w-full rounded-xl border border-border bg-background px-3 py-2 font-normal text-text-primary outline-none transition focus:border-accent";
 
 export default function ReviewsSection({ product }: { product: Product }) {
   const { authUser } = useStore();
@@ -125,102 +131,128 @@ export default function ReviewsSection({ product }: { product: Product }) {
     }
   }
 
-  const distribution = [5, 4, 3, 2, 1].map((stars) => ({
-    stars,
-    width: stars === 5 ? 68 : stars === 4 ? 22 : stars === 3 ? 6 : stars === 2 ? 3 : 1,
-  }));
-
   return (
-    <section className="mt-12 border-t border-slate-300 pt-8" aria-labelledby="reviews-heading">
+    <section id="reviews" className="mt-16 border-t border-border pt-12" aria-labelledby="reviews-heading">
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <h2 id="reviews-heading" className="text-2xl font-bold">Customer Reviews</h2>
+        <h2 id="reviews-heading" className="text-2xl font-bold tracking-tight text-text-primary sm:text-3xl">
+          Customer Reviews
+        </h2>
         {authUser && !formOpen && (
-          <button type="button" onClick={() => setFormOpen(true)} className="rounded-full border border-slate-400 px-4 py-2 text-sm font-semibold hover:bg-slate-50">
+          <button
+            type="button"
+            onClick={() => setFormOpen(true)}
+            className="rounded-full border border-border px-5 py-2 text-sm font-semibold text-text-primary transition hover:border-accent hover:bg-surface"
+          >
             Write a review
           </button>
         )}
       </div>
 
       {offlineFallback && (
-        <p role="status" className="mt-3 rounded border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+        <p role="status" className="mt-4 rounded-xl border border-warning/40 bg-surface px-4 py-3 text-sm text-text-secondary">
           Showing sample reviews while offline.
         </p>
       )}
 
-      <div className="mt-5 grid gap-8 md:grid-cols-[220px_280px_1fr]">
+      <div className="mt-8 grid gap-10 lg:grid-cols-[220px_1fr]">
         <div>
-          <p className="text-4xl font-bold">{product.rating.toFixed(1)} out of 5</p>
-          <Stars rating={product.rating} />
-          <p className="text-sm text-slate-600">{total.toLocaleString()} global ratings</p>
+          <p className="text-4xl font-bold tracking-tight text-text-primary">
+            {product.rating.toFixed(1)}
+            <span className="text-xl font-semibold text-text-secondary">/5</span>
+          </p>
+          <div className="mt-1"><Stars rating={product.rating} /></div>
+          <p className="mt-2 text-sm text-text-secondary">{total.toLocaleString()} ratings</p>
         </div>
-        <div className="space-y-2">
-          {distribution.map(({ stars, width }) => (
-            <div key={stars} className="flex items-center gap-2 text-sm">
-              <span className="w-12">{stars} star</span>
-              <div className="h-3 flex-1 rounded bg-slate-200"><div className="h-3 rounded bg-amazon-orange" style={{ width: `${width}%` }} /></div>
-            </div>
-          ))}
-        </div>
-        <div>
+
+        <div className="min-w-0">
           {!authUser && !offlineFallback && (
-            <p className="mb-4 text-sm text-slate-600">
-              <Link href={`/auth?redirect=/product/${product.id}`} className="font-semibold text-amazon-link hover:underline">Sign in</Link> to write a review.
+            <p className="mb-5 text-sm text-text-secondary">
+              <Link href={`/auth?redirect=/product/${product.id}`} className="font-semibold text-accent-secondary hover:underline">Sign in</Link> to write a review.
             </p>
           )}
+
           {formOpen && (
-            <form onSubmit={submitReview} className="mb-6 space-y-3 rounded-lg border border-slate-300 bg-white p-4">
-              <label className="block text-sm font-semibold">
+            <form onSubmit={submitReview} className="mb-6 space-y-3 rounded-2xl border border-border p-5">
+              <label className="block text-sm font-semibold text-text-primary">
                 Your rating
-                <select value={rating} onChange={(event) => setRating(Number(event.target.value))} className="mt-1 w-full rounded border border-slate-400 px-3 py-2 font-normal">
+                <select value={rating} onChange={(event) => setRating(Number(event.target.value))} className={inputClass}>
                   {[5, 4, 3, 2, 1].map((value) => <option key={value} value={value}>{value} star{value === 1 ? "" : "s"}</option>)}
                 </select>
               </label>
-              <label className="block text-sm font-semibold">
+              <label className="block text-sm font-semibold text-text-primary">
                 Review title
-                <input value={title} onChange={(event) => setTitle(event.target.value)} required minLength={3} maxLength={120} className="mt-1 w-full rounded border border-slate-400 px-3 py-2 font-normal outline-none focus:border-amazon-orange focus:ring-1 focus:ring-amazon-orange" />
+                <input value={title} onChange={(event) => setTitle(event.target.value)} required minLength={3} maxLength={120} className={inputClass} />
               </label>
-              <label className="block text-sm font-semibold">
+              <label className="block text-sm font-semibold text-text-primary">
                 Your review
-                <textarea value={body} onChange={(event) => setBody(event.target.value)} required minLength={10} maxLength={2000} rows={4} className="mt-1 w-full rounded border border-slate-400 px-3 py-2 font-normal outline-none focus:border-amazon-orange focus:ring-1 focus:ring-amazon-orange" />
+                <textarea value={body} onChange={(event) => setBody(event.target.value)} required minLength={10} maxLength={2000} rows={4} className={inputClass} />
               </label>
-              {formError && <p role="alert" className="rounded border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-700">{formError}</p>}
-              <div className="flex gap-2">
-                <button type="submit" disabled={formPending} className="rounded-full bg-amazon-yellow px-4 py-2 text-sm font-semibold hover:bg-amber-400 disabled:opacity-60">{formPending ? "Submitting…" : "Submit review"}</button>
-                <button type="button" onClick={() => { setFormOpen(false); setFormError(""); }} className="rounded-full border border-slate-400 px-4 py-2 text-sm font-semibold hover:bg-slate-50">Cancel</button>
+              {formError && <p role="alert" className="rounded-xl border border-danger/40 px-3 py-2 text-sm text-danger">{formError}</p>}
+              <div className="flex flex-wrap gap-2 pt-1">
+                <button type="submit" disabled={formPending} className="rounded-full bg-accent px-5 py-2 text-sm font-semibold text-white transition hover:bg-accent-dark disabled:opacity-60">
+                  {formPending ? "Submitting…" : "Submit review"}
+                </button>
+                <button type="button" onClick={() => { setFormOpen(false); setFormError(""); }} className="rounded-full border border-border px-5 py-2 text-sm font-semibold text-text-primary transition hover:bg-surface">
+                  Cancel
+                </button>
               </div>
             </form>
           )}
 
           {loading ? (
-            <p className="text-sm text-slate-600">Loading reviews…</p>
+            <div className="space-y-4">
+              <Skeleton className="h-5 w-40" />
+              <Skeleton className="h-32 w-full rounded-2xl" />
+              <Skeleton className="h-32 w-full rounded-2xl" />
+            </div>
           ) : reviews.length === 0 ? (
-            <p className="text-sm text-slate-600">No reviews yet. Be the first to share your experience.</p>
+            <p className="text-sm text-text-secondary">No reviews yet. Be the first to share your experience.</p>
           ) : (
             <>
-              <div className="mb-4 flex items-center gap-2 text-sm">
-                <label htmlFor="review-sort" className="font-semibold">Sort by:</label>
-                <select id="review-sort" value={sort} onChange={(event) => setSort(event.target.value as Sort)} className="rounded border border-slate-400 bg-white px-2 py-1.5">
+              <div className="mb-5 flex items-center gap-2 text-sm">
+                <label htmlFor="review-sort" className="font-semibold text-text-primary">Sort by:</label>
+                <select
+                  id="review-sort"
+                  value={sort}
+                  onChange={(event) => setSort(event.target.value as Sort)}
+                  className="rounded-full border border-border bg-background px-3 py-1.5 text-sm text-text-primary outline-none focus:border-accent"
+                >
                   {SORTS.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
                 </select>
               </div>
-              <div className="space-y-5">
+
+              <div className="space-y-4">
                 {reviews.map((review) => (
-                  <article key={review.id}>
-                    <h3 className="font-semibold">{review.title}</h3>
-                    <Stars rating={review.rating} />
-                    <p className="text-xs text-slate-700">Verified Purchase · {review.authorName} · {new Date(review.createdAt).toLocaleDateString("en-US", { dateStyle: "long" })}</p>
-                    <p className="mt-1 text-sm text-slate-700">{review.body}</p>
-                    <button type="button" disabled={voted.has(review.id)} onClick={() => void voteHelpful(review.id)} className="mt-2 rounded border border-slate-300 px-3 py-1 text-xs hover:bg-slate-50 disabled:opacity-50">
+                  <article key={review.id} className="rounded-2xl border border-border p-5">
+                    <div className="flex flex-wrap items-center gap-3">
+                      <Stars rating={review.rating} />
+                      <h3 className="font-semibold text-text-primary">{review.title}</h3>
+                    </div>
+                    <p className="mt-2 text-xs text-text-secondary">
+                      {review.authorName} · {new Date(review.createdAt).toLocaleDateString("en-US", { dateStyle: "long" })}
+                    </p>
+                    <p className="mt-2 text-sm leading-relaxed text-text-secondary">{review.body}</p>
+                    <button
+                      type="button"
+                      disabled={voted.has(review.id)}
+                      onClick={() => void voteHelpful(review.id)}
+                      className="mt-3 rounded-full border border-border px-3 py-1 text-xs font-medium text-text-secondary transition hover:border-accent hover:text-text-primary disabled:opacity-50"
+                    >
                       Helpful ({review.helpful})
                     </button>
                   </article>
                 ))}
               </div>
+
               {pages > 1 && (
-                <div className="mt-5 flex items-center gap-3 text-sm">
-                  <button type="button" disabled={page <= 1} onClick={() => void load(sort, page - 1)} className="rounded-full border border-slate-400 px-3 py-1.5 font-semibold hover:bg-slate-50 disabled:opacity-50">Previous</button>
-                  <span className="text-slate-600">Page {page} of {pages}</span>
-                  <button type="button" disabled={page >= pages} onClick={() => void load(sort, page + 1)} className="rounded-full border border-slate-400 px-3 py-1.5 font-semibold hover:bg-slate-50 disabled:opacity-50">Next</button>
+                <div className="mt-6 flex items-center gap-3 text-sm">
+                  <button type="button" disabled={page <= 1} onClick={() => void load(sort, page - 1)} className="rounded-full border border-border px-4 py-1.5 font-semibold text-text-primary transition hover:bg-surface disabled:opacity-40">
+                    Previous
+                  </button>
+                  <span className="text-text-secondary">Page {page} of {pages}</span>
+                  <button type="button" disabled={page >= pages} onClick={() => void load(sort, page + 1)} className="rounded-full border border-border px-4 py-1.5 font-semibold text-text-primary transition hover:bg-surface disabled:opacity-40">
+                    Next
+                  </button>
                 </div>
               )}
             </>

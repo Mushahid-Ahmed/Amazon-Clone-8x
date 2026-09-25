@@ -56,7 +56,12 @@ export default function Header() {
     router.push("/");
   }
 
-  const initial = authUser?.name?.trim().charAt(0).toUpperCase() ?? "?";
+  // Header sits inside a Suspense boundary (useSearchParams), so React may
+  // hydrate it after the store has already restored cart and session data.
+  // Everything client-only stays at its server value until mount.
+  const user = mounted ? authUser : null;
+  const badgeCount = mounted ? cartItemCount : 0;
+  const initial = user?.name?.trim().charAt(0).toUpperCase() ?? "?";
   const search = searchParams.toString();
   const currentUrl = search ? `${pathname}?${search}` : pathname;
 
@@ -87,7 +92,7 @@ export default function Header() {
         </form>
 
         <div className="ml-auto flex items-center gap-2 sm:gap-3">
-          {authUser ? (
+          {user ? (
             <div ref={accountRef} className="relative">
               <button
                 type="button"
@@ -97,10 +102,10 @@ export default function Header() {
                 className="flex items-center gap-2 rounded-full py-1.5 pl-1.5 pr-2 transition hover:bg-surface"
               >
                 <span className="flex h-8 w-8 items-center justify-center rounded-full bg-accent text-sm font-semibold text-white">
-                  {mounted ? initial : "?"}
+                  {initial}
                 </span>
                 <span className="hidden max-w-28 truncate text-sm font-medium text-text-primary sm:block">
-                  {authUser.name}
+                  {user.name}
                 </span>
                 <ChevronDown size={16} className="text-text-secondary" />
               </button>
@@ -130,7 +135,7 @@ export default function Header() {
               </Link>
               <Link
                 href="/auth?redirect=/account"
-                className="rounded-full bg-accent px-5 py-2 text-sm font-semibold text-white transition hover:bg-accent-hover"
+                className="rounded-full bg-accent px-5 py-2 text-sm font-semibold text-white transition hover:bg-accent-dark"
               >
                 Get Started
               </Link>
@@ -140,13 +145,13 @@ export default function Header() {
           <button
             type="button"
             onClick={() => openCartDrawer()}
-            aria-label={`Cart, ${cartItemCount} items`}
+            aria-label={`Cart, ${badgeCount} items`}
             className="relative flex h-10 w-10 items-center justify-center rounded-full border border-border text-text-secondary transition hover:border-accent hover:text-text-primary"
           >
             <ShoppingBag size={20} />
-            {mounted && cartItemCount > 0 && (
+            {badgeCount > 0 && (
               <span className="absolute -right-0.5 -top-0.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-accent px-1 text-xs font-bold text-white">
-                {cartItemCount}
+                {badgeCount}
               </span>
             )}
           </button>
@@ -163,7 +168,7 @@ export default function Header() {
         </div>
       </div>
 
-      {offline && (
+      {mounted && offline && (
         <p className="bg-surface-raised px-6 py-1.5 text-center text-xs text-text-secondary">
           Connection lost — your cart is saved on this device and will sync when you&apos;re back online.
         </p>
@@ -172,7 +177,7 @@ export default function Header() {
       <nav aria-label="Departments" className="border-t border-border bg-background">
         <div className="mx-auto flex max-w-7xl items-center gap-6 overflow-x-auto px-6 no-scrollbar">
           {NAV_LINKS.map((link) => {
-            const active = currentUrl === link.href;
+            const active = mounted && currentUrl === link.href;
             return (
               <Link
                 key={link.href}
@@ -205,7 +210,7 @@ export default function Header() {
               <Search size={18} />
             </button>
           </form>
-          {!authUser ? (
+          {!user ? (
             <div className="flex flex-col gap-2">
               <Link href="/auth?redirect=/account" onClick={() => setMobileOpen(false)} className="rounded-full border border-border px-5 py-2 text-center text-sm font-semibold text-text-primary">
                 Sign in

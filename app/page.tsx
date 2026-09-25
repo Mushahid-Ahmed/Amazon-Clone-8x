@@ -52,7 +52,7 @@ export default function HomePage() {
         <div className="mt-10 flex flex-wrap gap-4">
           <Link
             href="/search"
-            className="inline-flex items-center gap-2 rounded-full bg-accent px-8 py-3 font-semibold text-white transition hover:bg-accent-hover"
+            className="inline-flex items-center gap-2 rounded-full bg-accent px-8 py-3 font-semibold text-white transition hover:bg-accent-dark"
           >
             Browse Products <ArrowRight size={18} />
           </Link>

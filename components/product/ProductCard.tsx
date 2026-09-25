@@ -100,13 +100,13 @@ export default function ProductCard({ product, compact = false }: { product: Pro
         </div>
 
         <p className="mt-1 text-xs text-success">
-          {product.isPrime ? "✓ FREE delivery tomorrow" : "✓ FREE delivery over $25"}
+          {product.isPrime ? "✓ FREE delivery with Prime" : "✓ FREE delivery over $25"}
         </p>
 
         <button
           type="button"
           onClick={handleAdd}
-          className="mt-3 w-full rounded-full bg-accent py-2 text-sm font-semibold text-white transition hover:bg-slate-700"
+          className="mt-3 w-full rounded-full bg-accent py-2 text-sm font-semibold text-white transition hover:bg-accent-dark"
         >
           Add to Cart
         </button>
