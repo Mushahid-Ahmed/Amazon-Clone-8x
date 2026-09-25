@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
 import { products } from "../data/products";
-import ProductCard from "./ProductCard";
+import ProductCard from "./product/ProductCard";
 
 export default function TodayDeals() {
   const deals = products.filter((product) => product.isDeal).slice(0, 8);

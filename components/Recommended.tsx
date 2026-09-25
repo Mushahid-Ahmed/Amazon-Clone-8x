@@ -1,5 +1,5 @@
 import { products } from "../data/products";
-import ProductCard from "./ProductCard";
+import ProductCard from "./product/ProductCard";
 
 export default function Recommended() {
   const items = products.filter((product) => product.isPrime).sort((a, b) => b.rating - a.rating || b.reviewCount - a.reviewCount).slice(0, 10);

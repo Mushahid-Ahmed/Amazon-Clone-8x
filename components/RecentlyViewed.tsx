@@ -1,7 +1,7 @@
 "use client";
 
 import { useStore } from "../context/StoreContext";
-import ProductCard from "./ProductCard";
+import ProductCard from "./product/ProductCard";
 
 export default function RecentlyViewed() {
   const { recentlyViewed, hydrated } = useStore();

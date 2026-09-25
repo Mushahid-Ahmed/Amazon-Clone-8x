@@ -1,5 +1,5 @@
 import { products } from "../data/products";
-import ProductCard from "./ProductCard";
+import ProductCard from "./product/ProductCard";
 
 export default function BestSellers() {
   const items = products.filter((product) => product.isBestSeller).slice(0, 10);

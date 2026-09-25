@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import ProductCard from "../../components/ProductCard";
+import ProductCard from "../../components/product/ProductCard";
 import SearchSort from "../../components/SearchSort";
 import { products } from "../../data/products";
 import { filterAndSortProducts, type SearchSort as SearchSortType } from "../../lib/search";

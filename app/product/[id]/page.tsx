@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import ImageGallery from "../../../components/ImageGallery";
-import ProductCard from "../../../components/ProductCard";
+import ProductCard from "../../../components/product/ProductCard";
 import ProductInfo from "../../../components/ProductInfo";
 import RecentlyViewedTracker from "../../../components/RecentlyViewedTracker";
 import ReviewsSection from "../../../components/ReviewsSection";
