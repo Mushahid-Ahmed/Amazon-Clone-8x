@@ -13,6 +13,10 @@ export default defineConfig({
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 2 : 0,
   reporter: process.env.CI ? [["line"], ["html", { outputFolder: "playwright-report", open: "never" }]] : "list",
+  // Against `next dev` the first request to a route is spent compiling it, which
+  // regularly exceeds the 5s default and surfaced as intermittent auth failures
+  // that vanished on re-run. Assertions still check exact text and URLs.
+  expect: { timeout: 15_000 },
   use: {
     baseURL,
     trace: "retain-on-failure",
