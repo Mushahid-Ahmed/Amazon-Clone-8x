@@ -8,9 +8,12 @@ import { ApiClientError } from "../../lib/api";
 
 type Mode = "signin" | "signup";
 
+const inputClass =
+  "mt-1 w-full rounded-xl border border-border bg-background px-4 py-3 font-normal text-text-primary outline-none transition placeholder:text-text-muted focus:border-accent";
+
 export default function AuthPage() {
   return (
-    <Suspense fallback={<div className="mx-auto max-w-md px-4 py-10">Loading…</div>}>
+    <Suspense fallback={<div className="mx-auto max-w-md px-6 py-24 text-center text-text-secondary">Loading…</div>}>
       <AuthForm />
     </Suspense>
   );
@@ -24,6 +27,7 @@ function AuthForm() {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [confirm, setConfirm] = useState("");
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
 
@@ -39,6 +43,10 @@ function AuthForm() {
     event.preventDefault();
     if (pending) return;
     setError("");
+    if (mode === "signup" && confirm !== password) {
+      setError("Passwords do not match.");
+      return;
+    }
     setPending(true);
     try {
       if (mode === "signin") {
@@ -58,44 +66,124 @@ function AuthForm() {
   }
 
   return (
-    <div className="mx-auto max-w-md px-4 py-10">
-      <div className="rounded-lg border border-slate-300 bg-white p-6 shadow-sm sm:p-8">
-        <h1 className="text-2xl font-bold">{mode === "signin" ? "Sign in" : "Create account"}</h1>
+    <div className="mx-auto max-w-md px-6 py-24">
+      <div className="rounded-2xl border border-border bg-background p-8 shadow-sm">
+        <Link href="/" className="flex items-center justify-center gap-0.5 text-2xl tracking-tight">
+          <span className="font-bold text-text-primary">Tech</span>
+          <span className="font-bold text-accent-secondary">Drop</span>
+          <span aria-hidden="true" className="ml-0.5">⚡</span>
+        </Link>
 
-        <div role="tablist" aria-label="Authentication mode" className="mt-5 grid grid-cols-2 gap-2 rounded-md bg-slate-100 p-1 text-sm font-semibold">
-          <button type="button" role="tab" aria-selected={mode === "signin"} onClick={() => { setMode("signin"); setError(""); }} className={`rounded px-3 py-2 ${mode === "signin" ? "bg-white shadow-sm text-amazon-navy" : "text-slate-600 hover:text-amazon-navy"}`}>Sign in</button>
-          <button type="button" role="tab" aria-selected={mode === "signup"} onClick={() => { setMode("signup"); setError(""); }} className={`rounded px-3 py-2 ${mode === "signup" ? "bg-white shadow-sm text-amazon-navy" : "text-slate-600 hover:text-amazon-navy"}`}>Create account</button>
+        <h1 className="mt-6 text-center text-2xl font-bold tracking-tight text-text-primary">
+          {mode === "signin" ? "Sign in to your account" : "Create your account"}
+        </h1>
+
+        <div role="tablist" aria-label="Authentication mode" className="mt-7 grid grid-cols-2 border-b border-border">
+          {([["signin", "Sign In"], ["signup", "Create Account"]] as const).map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              aria-selected={mode === id}
+              onClick={() => {
+                setMode(id);
+                setError("");
+              }}
+              className={`-mb-px border-b-2 pb-3 text-sm font-semibold transition ${
+                mode === id ? "border-accent text-text-primary" : "border-transparent text-text-secondary hover:text-text-primary"
+              }`}
+            >
+              {label}
+            </button>
+          ))}
         </div>
 
         <form onSubmit={submit} className="mt-6 space-y-4">
           {mode === "signup" && (
-            <label className="block text-sm font-semibold">
+            <label className="block text-xs font-semibold uppercase tracking-wider text-text-secondary">
               Your name
-              <input value={name} onChange={(event) => setName(event.target.value)} required minLength={2} autoComplete="name" className="mt-1 w-full rounded border border-slate-400 px-3 py-2 font-normal outline-none focus:border-amazon-orange focus:ring-1 focus:ring-amazon-orange" />
+              <input
+                value={name}
+                onChange={(event) => setName(event.target.value)}
+                required
+                minLength={2}
+                autoComplete="name"
+                className={inputClass}
+              />
             </label>
           )}
-          <label className="block text-sm font-semibold">
+
+          <label className="block text-xs font-semibold uppercase tracking-wider text-text-secondary">
             Email
-            <input type="email" value={email} onChange={(event) => setEmail(event.target.value)} required autoComplete="email" className="mt-1 w-full rounded border border-slate-400 px-3 py-2 font-normal outline-none focus:border-amazon-orange focus:ring-1 focus:ring-amazon-orange" />
-          </label>
-          <label className="block text-sm font-semibold">
-            Password
-            <input type="password" value={password} onChange={(event) => setPassword(event.target.value)} required minLength={8} autoComplete={mode === "signin" ? "current-password" : "new-password"} className="mt-1 w-full rounded border border-slate-400 px-3 py-2 font-normal outline-none focus:border-amazon-orange focus:ring-1 focus:ring-amazon-orange" />
+            <input
+              type="email"
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+              required
+              autoComplete="email"
+              className={inputClass}
+            />
           </label>
 
-          {error && (
-            <p role="alert" className="rounded border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>
+          <label className="block text-xs font-semibold uppercase tracking-wider text-text-secondary">
+            Password
+            <input
+              type="password"
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              required
+              minLength={8}
+              autoComplete={mode === "signin" ? "current-password" : "new-password"}
+              className={inputClass}
+            />
+          </label>
+
+          {mode === "signup" && (
+            <label className="block text-xs font-semibold uppercase tracking-wider text-text-secondary">
+              Confirm password
+              <input
+                type="password"
+                value={confirm}
+                onChange={(event) => {
+                  setConfirm(event.target.value);
+                  setError("");
+                }}
+                required
+                minLength={8}
+                autoComplete="new-password"
+                className={inputClass}
+              />
+            </label>
           )}
 
-          <button type="submit" disabled={pending} className="w-full rounded-full bg-amazon-yellow py-2.5 font-semibold hover:bg-amber-400 disabled:opacity-60">
-            {pending ? "Please wait…" : mode === "signin" ? "Sign in" : "Create your account"}
+          {mode === "signup" && (
+            <p className="text-xs text-text-secondary">Passwords need at least 8 characters. We store only a bcrypt hash.</p>
+          )}
+
+          {error && (
+            <p role="alert" className="rounded-xl border border-danger/30 bg-red-50 px-4 py-3 text-sm text-danger">
+              {error}
+            </p>
+          )}
+
+          <button
+            type="submit"
+            disabled={pending}
+            className="w-full rounded-full bg-accent py-3 font-semibold text-white transition hover:bg-accent-dark disabled:opacity-60"
+          >
+            {pending ? "Please wait…" : mode === "signin" ? "Sign In" : "Create Account"}
           </button>
         </form>
       </div>
-      <p className="mt-6 text-center text-xs text-slate-600">
-        By continuing, you agree to the <span className="text-amazon-link">Conditions of Use</span> and <span className="text-amazon-link">Privacy Notice</span>.
+
+      <p className="mt-6 text-center text-xs text-text-muted">
+        By continuing you agree to our Terms of Use and Privacy Notice.
       </p>
-      <p className="mt-4 text-center text-sm"><Link href="/" className="text-amazon-link hover:underline">← Back to shopping</Link></p>
+      <p className="mt-4 text-center text-sm">
+        <Link href="/" className="font-medium text-accent-secondary transition hover:text-accent-hover hover:underline">
+          ← Back to shopping
+        </Link>
+      </p>
     </div>
   );
 }

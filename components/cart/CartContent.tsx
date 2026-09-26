@@ -116,7 +116,7 @@ export default function CartContent() {
           )}
 
           {savedItems.length > 0 && (
-            <section className="rounded-2xl border border-border bg-background p-6 shadow-sm">
+            <section id="saved" className="rounded-2xl border border-border bg-background p-6 shadow-sm">
               <h2 className="text-lg font-bold text-text-primary">Saved for later ({savedItems.length})</h2>
               <ul className="mt-2 divide-y divide-border">
                 {savedItems.map((product) => (
