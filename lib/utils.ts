@@ -6,7 +6,15 @@ export function formatPrice(value: number): string {
 }
 
 export function calculateShipping(subtotal: number, isPrime: boolean): number {
-  return isPrime || subtotal > 25 ? 0 : 5.99;
+  return isPrime || subtotal >= 25 ? 0 : 5.99;
+}
+
+/** Mirrors the totals computed by POST /api/orders so previews match the charged order. */
+export function estimateOrderTotals(rawSubtotal: number, isPrime: boolean) {
+  const subtotal = Math.round(rawSubtotal * 100) / 100;
+  const shipping = calculateShipping(subtotal, isPrime);
+  const tax = Math.round(subtotal * 0.085 * 100) / 100;
+  return { subtotal, shipping, tax, total: Math.round((subtotal + shipping + tax) * 100) / 100 };
 }
 
 export function formatPriceWithCommas(value: number): string {
