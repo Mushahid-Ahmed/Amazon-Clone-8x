@@ -76,23 +76,25 @@ export async function seed(): Promise<void> {
       authorId = author.id;
       authorCache.set(review.author, authorId);
     }
-    const existing = await prisma.review.findUnique({
+    // The seed owns this review's copy, so an already-populated database has to
+    // be reconciled, not just topped up: rewriting REVIEW_SEEDS previously left
+    // the old text in place (a portable SSD reviewed as a pair of running shoes).
+    // `helpful` and `createdAt` stay untouched - visitors increment the count,
+    // and resetting the date would rewrite review history.
+    await prisma.review.upsert({
       where: { productId_userId: { productId: review.productId, userId: authorId } },
+      update: { authorName: review.author, rating: review.rating, title: review.title, body: review.body },
+      create: {
+        productId: review.productId,
+        userId: authorId,
+        authorName: review.author,
+        rating: review.rating,
+        title: review.title,
+        body: review.body,
+        helpful: review.helpful,
+        createdAt: daysAgo(review.daysAgo),
+      },
     });
-    if (!existing) {
-      await prisma.review.create({
-        data: {
-          productId: review.productId,
-          userId: authorId,
-          authorName: review.author,
-          rating: review.rating,
-          title: review.title,
-          body: review.body,
-          helpful: review.helpful,
-          createdAt: daysAgo(review.daysAgo),
-        },
-      });
-    }
   }
 }
 
