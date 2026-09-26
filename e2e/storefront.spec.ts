@@ -32,11 +32,17 @@ async function addAndOrder(context: BrowserContext, productId: string) {
   return (await res.json()).order.id as string;
 }
 
+// The buy box is the only place on the PDP with a quantity stepper, so scoping
+// to it keeps "Add to Cart" unambiguous against the related-product cards.
+function buyBox(page: Page) {
+  return page.locator('aside[aria-label="Purchase options"]');
+}
+
 async function addGuestItem(page: Page) {
   await page.goto("/product/prod-01");
-  const buyBox = page.locator("aside").filter({ hasText: "Secure transaction" });
-  await buyBox.getByRole("button", { name: "Increase quantity" }).click();
-  await buyBox.getByRole("button", { name: "Add to Cart" }).click();
+  const box = buyBox(page);
+  await box.getByRole("button", { name: "Increase quantity" }).click();
+  await box.getByRole("button", { name: "Add to Cart" }).click();
   await expect(page.getByRole("dialog", { name: "Shopping cart" }).getByText("Added to cart")).toBeVisible();
   // The cart only survives a full page load once the persistence effect has
   // flushed to localStorage, so wait for it before navigating.
@@ -48,13 +54,19 @@ async function addGuestItem(page: Page) {
 
 test("homepage is usable with keyboard and image names", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: /savings are here|workspace|home feel|prime picks/i })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /marketplace/i })).toBeVisible();
   await expect(page.locator("img")).not.toHaveCount(0);
   await expect(page.locator("img").first()).toHaveAttribute("alt");
-  await page.getByLabel("Search products").focus();
-  await expect(page.getByLabel("Search products")).toBeFocused();
+
+  // Below the md breakpoint the search field lives in the header drawer.
+  const searchField = page.getByLabel("Search tech products").filter({ visible: true });
+  if ((await searchField.count()) === 0) {
+    await page.getByRole("button", { name: "Open menu" }).click();
+  }
+  await searchField.focus();
+  await expect(searchField).toBeFocused();
   await page.keyboard.press("Tab");
-  await expect(page.getByRole("button", { name: "Search" })).toBeFocused();
+  await expect(page.getByRole("button", { name: "Search" }).filter({ visible: true })).toBeFocused();
 });
 
 test("search handles query, invalid filters, and no-result recovery", async ({ page }) => {
@@ -69,63 +81,76 @@ test("search handles query, invalid filters, and no-result recovery", async ({ p
 
 test("PDP enforces quantity bounds and adds to cart", async ({ page }) => {
   await page.goto("/product/prod-01");
-  await expect(page.locator("img[alt='Echo Dot Smart Speaker']").first()).toBeVisible();
-  const buyBox = page.locator("aside").filter({ hasText: "Secure transaction" });
-  const increase = buyBox.getByRole("button", { name: "Increase quantity" });
+  await expect(page.locator("img[alt='Ember Mini Smart Speaker']").first()).toBeVisible();
+  const box = buyBox(page);
+  const increase = box.getByRole("button", { name: "Increase quantity" });
   for (let i = 0; i < 12 && await increase.isEnabled(); i++) await increase.click();
-  await expect(buyBox.getByLabel("Quantity: 10")).toBeVisible();
   await expect(increase).toBeDisabled();
-  await buyBox.getByRole("button", { name: "Add to Cart" }).click();
+  await expect(box.getByRole("button", { name: "Decrease quantity" })).toBeEnabled();
+  await box.getByRole("button", { name: "Add to Cart" }).click();
   await page.waitForFunction(() => Boolean(localStorage.getItem("techdrop-store")?.includes('"quantity":10')));
   await page.goto("/cart");
   await page.reload();
-  await expect(page.getByRole("heading", { name: "Cart (10 items)" })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole("heading", { name: "Shopping Cart (10 items)" })).toBeVisible({ timeout: 15_000 });
 });
 
 test("new-user journey: guest cart, sign-in gate, checkout, orders, tracking", async ({ page }) => {
   const user = creds("journey");
   await addGuestItem(page);
   await page.goto("/cart");
-  await expect(page.getByRole("heading", { name: "Cart (2 items)" })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole("heading", { name: "Shopping Cart (2 items)" })).toBeVisible({ timeout: 15_000 });
 
   // A guest cannot check out — the attempt lands on sign-in with a return path.
-  await page.getByRole("button", { name: "Proceed to checkout" }).click();
+  await page.getByRole("link", { name: "Proceed to Checkout" }).click();
   await expect(page).toHaveURL(/\/auth\?redirect=%2Fcheckout/);
-  await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Sign in to your account" })).toBeVisible();
 
   // Register a real account from the sign-in page.
-  await page.getByRole("tab", { name: "Create account" }).click();
+  await page.getByRole("tab", { name: "Create Account" }).click();
   await page.getByLabel("Your name").fill(user.name);
   await page.getByLabel("Email").fill(user.email);
-  await page.getByLabel("Password").fill(user.password);
-  await page.getByRole("button", { name: "Create your account" }).click();
+  await page.getByLabel("Password", { exact: true }).fill(user.password);
+  await page.getByLabel("Confirm password").fill(user.password);
+  await page.getByRole("button", { name: "Create Account" }).click();
 
   // Back at checkout with the guest cart carried over to the account.
   // Dev compiles the route on demand, so the navigation can take several seconds.
   await expect(page).toHaveURL(/\/checkout/, { timeout: 20_000 });
-  await expect(page.getByRole("heading", { name: "Shipping address" })).toBeVisible({ timeout: 15_000 });
-  await expect(page.getByText("Items (2)")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Shipping Address" })).toBeVisible({ timeout: 15_000 });
 
   await page.getByLabel("Full name").fill("E2E Journey");
-  await page.getByLabel("Address").fill("1 Test Way");
+  await page.getByLabel("Address line 1").fill("1 Test Way");
   await page.getByLabel("City").fill("Seattle");
   await page.getByLabel("State").fill("WA");
   await page.getByLabel("ZIP code").fill("98101");
-  await page.getByRole("button", { name: "Use this address" }).click();
-  await expect(page.getByRole("heading", { name: "Payment method" })).toBeVisible();
-  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByRole("button", { name: "Continue to Payment" }).click();
+  await expect(page.getByRole("heading", { name: "Payment" })).toBeVisible();
+
+  // Card is the default method, and the mock gateway approves one ending 4242.
+  await page.getByLabel("Card number").fill("4242424242424242");
+  await page.getByLabel("Expiry").fill("1230");
+  await page.getByLabel("CVV").fill("123");
+  await page.getByLabel("Name on card").fill("E2E Journey");
+  await page.getByRole("button", { name: "Review Order" }).click();
   await expect(page.getByRole("heading", { name: "Review your order" })).toBeVisible();
+  await expect(page.getByText("Subtotal (2 items)")).toBeVisible();
+  await expect(page.getByText(/Card ending in 4242/).first()).toBeVisible();
+
+  // The review step can walk back to payment and forward again.
   await page.getByRole("button", { name: "Back", exact: true }).click();
-  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(page.getByRole("heading", { name: "Payment" })).toBeVisible();
+  await page.getByRole("button", { name: "Review Order" }).click();
   await expect(page.getByRole("heading", { name: "Review your order" })).toBeVisible();
-  await page.getByRole("button", { name: "Place your order" }).click();
-  await expect(page.getByRole("heading", { name: "Thank you for your order!" })).toBeVisible({ timeout: 20_000 });
+  await page.getByRole("button", { name: "Place Order" }).click();
+  await expect(page.getByRole("heading", { name: "Order Confirmed!" })).toBeVisible({ timeout: 20_000 });
 
   // The confirmation survives a reload: the order lives on the server, not in localStorage.
   const orderId = page.url().split("/").pop() ?? "";
   expect(orderId).toMatch(/^ORDER-|^ORD/);
   await page.reload();
-  await expect(page.getByRole("heading", { name: "Thank you for your order!" })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole("heading", { name: "Order Confirmed!" })).toBeVisible({ timeout: 15_000 });
+  // Only a label reaches the backend — never the card itself.
+  await expect(page.getByText(/Paid with Card ending in 4242/).first()).toBeVisible();
 
   // The order shows up in My Orders for this account.
   await page.getByRole("link", { name: "View your orders" }).click();
@@ -135,7 +160,7 @@ test("new-user journey: guest cart, sign-in gate, checkout, orders, tracking", a
   // Tracking the package opens the order with its progress.
   await page.getByRole("link", { name: "Track package" }).first().click();
   await expect(page).toHaveURL(new RegExp(`/order-confirmation/${orderId}`));
-  await expect(page.getByRole("heading", { name: "Thank you for your order!" })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole("heading", { name: "Order Confirmed!" })).toBeVisible({ timeout: 15_000 });
   await expect(page.getByRole("heading", { name: "Order details" })).toBeVisible();
 });
 
@@ -222,7 +247,7 @@ test("invalid credentials are rejected with clear errors", async ({ page, browse
   await expect(formAlert).toHaveText("Incorrect email or password.");
   // Still signed out and on the sign-in page.
   await expect(page).toHaveURL(/\/auth/);
-  await expect(page.getByRole("link", { name: /sign in/i }).first()).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Sign in to your account" })).toBeVisible();
 });
 
 test("guest visits to protected routes bounce to sign-in; unknown pages stay friendly", async ({ page }) => {
