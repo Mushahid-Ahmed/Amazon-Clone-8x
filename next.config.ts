@@ -2,7 +2,7 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   images: {
-    remotePatterns: [{ protocol: "https", hostname: "picsum.photos" }],
+    remotePatterns: [{ protocol: "https", hostname: "images.unsplash.com" }],
   },
   webpack: (config, { dev }) => {
     // The dev watcher must not observe the SQLite database or test artifacts:
