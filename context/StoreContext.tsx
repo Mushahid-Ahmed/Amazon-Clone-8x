@@ -17,7 +17,7 @@ import type { Address, AddressInput } from "../types";
 import { products } from "../data/products";
 import { api, ApiClientError } from "../lib/api";
 
-const STORAGE_KEY = "amazon-clone-store";
+const STORAGE_KEY = "techdrop-store";
 
 export interface StoreState {
   cart: CartItem[];

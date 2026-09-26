@@ -41,7 +41,7 @@ async function addGuestItem(page: Page) {
   // The cart only survives a full page load once the persistence effect has
   // flushed to localStorage, so wait for it before navigating.
   await page.waitForFunction(() => {
-    const raw = localStorage.getItem("amazon-clone-store");
+    const raw = localStorage.getItem("techdrop-store");
     return Boolean(raw?.includes('"quantity":2'));
   });
 }
@@ -76,7 +76,7 @@ test("PDP enforces quantity bounds and adds to cart", async ({ page }) => {
   await expect(buyBox.getByLabel("Quantity: 10")).toBeVisible();
   await expect(increase).toBeDisabled();
   await buyBox.getByRole("button", { name: "Add to Cart" }).click();
-  await page.waitForFunction(() => Boolean(localStorage.getItem("amazon-clone-store")?.includes('"quantity":10')));
+  await page.waitForFunction(() => Boolean(localStorage.getItem("techdrop-store")?.includes('"quantity":10')));
   await page.goto("/cart");
   await page.reload();
   await expect(page.getByRole("heading", { name: "Cart (10 items)" })).toBeVisible({ timeout: 15_000 });
@@ -241,9 +241,9 @@ test("guest visits to protected routes bounce to sign-in; unknown pages stay fri
 });
 
 test("stale storage does not break startup", async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem("amazon-clone-store", "{malformed"));
+  await page.addInitScript(() => localStorage.setItem("techdrop-store", "{malformed"));
   await page.goto("/");
-  await expect(page.getByRole("link", { name: /amazon\.clone/i }).first()).toBeVisible();
+  await expect(page.getByRole("link", { name: /techdrop/i }).first()).toBeVisible();
 });
 
 test("key routes have no serious accessibility violations", async ({ page }) => {
