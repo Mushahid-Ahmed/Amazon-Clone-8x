@@ -23,7 +23,7 @@ export default function Footer() {
     <footer className="bg-text-primary text-white">
       <div className="mx-auto grid max-w-7xl gap-10 px-6 py-16 sm:grid-cols-2 lg:grid-cols-4">
         <div>
-          <Link href="/" className="flex items-center gap-0.5 text-xl tracking-tight">
+          <Link href="/" aria-label="TechDrop home" className="flex items-center gap-0.5 text-xl tracking-tight">
             <span className="font-bold text-white">Tech</span>
             <span className="font-bold text-accent-secondary">Drop</span>
             <span aria-hidden="true" className="ml-0.5">⚡</span>
@@ -68,7 +68,7 @@ export default function Footer() {
       </div>
 
       <div className="border-t border-white/10">
-        <div className="mx-auto flex max-w-7xl flex-col gap-2 px-6 py-6 text-sm text-text-secondary sm:flex-row sm:items-center sm:justify-between">
+        <div className="mx-auto flex max-w-7xl flex-col gap-2 px-6 py-6 text-sm text-text-muted sm:flex-row sm:items-center sm:justify-between">
           <p>© 2026 TechDrop. All rights reserved.</p>
           <p>Built with Next.js</p>
         </div>

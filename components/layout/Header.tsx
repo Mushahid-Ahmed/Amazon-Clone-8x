@@ -68,7 +68,7 @@ export default function Header() {
   return (
     <header className="sticky top-0 z-50 border-b border-border bg-background">
       <div className="mx-auto flex h-16 max-w-7xl items-center gap-4 px-6">
-        <Link href="/" className="flex shrink-0 items-center gap-0.5 text-xl tracking-tight">
+        <Link href="/" aria-label="TechDrop home" className="flex shrink-0 items-center gap-0.5 text-xl tracking-tight">
           <span className="font-bold text-text-primary">Tech</span>
           <span className="font-bold text-accent-secondary">Drop</span>
           <span aria-hidden="true" className="ml-0.5">⚡</span>
@@ -169,7 +169,7 @@ export default function Header() {
       </div>
 
       {mounted && offline && (
-        <p className="bg-surface-raised px-6 py-1.5 text-center text-xs text-text-secondary">
+        <p className="bg-surface-raised px-6 py-1.5 text-center text-xs text-text-primary">
           Connection lost — your cart is saved on this device and will sync when you&apos;re back online.
         </p>
       )}

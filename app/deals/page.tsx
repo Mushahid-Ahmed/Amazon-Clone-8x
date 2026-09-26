@@ -60,6 +60,7 @@ export default async function DealsPage({ searchParams }: { searchParams: Promis
         })}
       </nav>
 
+      <h2 className="sr-only">Products on sale</h2>
       <div className="mt-8 grid grid-cols-2 gap-6 sm:grid-cols-3 lg:grid-cols-4">
         {deals.map((product) => (
           <ProductCard key={product.id} product={product} />

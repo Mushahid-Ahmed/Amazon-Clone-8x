@@ -82,9 +82,9 @@ export default function OrdersPage() {
         ) : (
           <div className="mt-8 space-y-6">{filteredOrders.map((order) => <article key={order.id} className="overflow-hidden rounded-2xl border border-border bg-background">
             <header className="grid gap-3 border-b border-border bg-surface px-5 py-4 text-sm sm:grid-cols-[1fr_1fr_auto] sm:items-start">
-              <div><span className="block text-xs uppercase tracking-wide text-text-muted">Order placed</span><strong>{dateLabel(order.placedAt)}</strong></div>
-              <div><span className="block text-xs uppercase tracking-wide text-text-muted">Total</span><strong>{formatPrice(order.total)}</strong></div>
-              <div className="sm:text-right"><span className="block text-xs uppercase tracking-wide text-text-muted">Order #</span><Link href={`/order-confirmation/${order.id}`} className="text-accent-secondary hover:underline">{order.id}</Link></div>
+              <div><span className="block text-xs uppercase tracking-wide text-text-secondary">Order placed</span><strong>{dateLabel(order.placedAt)}</strong></div>
+              <div><span className="block text-xs uppercase tracking-wide text-text-secondary">Total</span><strong>{formatPrice(order.total)}</strong></div>
+              <div className="sm:text-right"><span className="block text-xs uppercase tracking-wide text-text-secondary">Order #</span><Link href={`/order-confirmation/${order.id}`} className="text-accent-secondary hover:underline">{order.id}</Link></div>
             </header>
             <div className="p-5">
               <div className="mb-8 flex flex-wrap items-center justify-between gap-2"><div><h2 className="text-lg font-bold capitalize">{order.status === "processing" ? "Arriving soon" : order.status}</h2><p className="text-sm text-text-secondary">{order.tracking.find((step) => step.completed)?.description ?? "We’re processing your order."}</p></div><Link href={`/order-confirmation/${order.id}`} className="text-sm font-semibold text-accent-secondary hover:underline">View order details</Link></div>

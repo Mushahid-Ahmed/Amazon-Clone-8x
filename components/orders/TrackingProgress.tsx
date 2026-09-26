@@ -24,7 +24,7 @@ export default function TrackingProgress({ steps, status }: { steps: TrackingSte
           <li key={label} className="relative flex flex-1 flex-col items-center text-center">
             {index > 0 && <span className={`absolute left-0 right-1/2 top-3 h-0.5 ${index <= currentIndex ? "bg-success" : "bg-border"}`} />}
             {index < TRACKING_LABELS.length - 1 && <span className={`absolute left-1/2 right-0 top-3 h-0.5 ${index < currentIndex ? "bg-success" : "bg-border"}`} />}
-            <span className={`relative z-10 flex h-6 w-6 items-center justify-center rounded-full border-2 text-xs ${complete ? "border-success bg-success text-white" : current ? "border-accent bg-accent text-white" : "border-border bg-background text-text-muted"}`}>
+            <span className={`relative z-10 flex h-6 w-6 items-center justify-center rounded-full border-2 text-xs ${complete ? "border-success bg-success text-white" : current ? "border-accent bg-accent text-white" : "border-border bg-background text-text-secondary"}`}>
               {complete ? <Check size={13} strokeWidth={3} /> : index + 1}
             </span>
             <span className={`mt-2 text-[11px] leading-tight sm:text-xs ${current || complete ? "font-semibold text-text-primary" : "text-text-secondary"}`}>{label}</span>

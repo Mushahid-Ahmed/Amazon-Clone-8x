@@ -93,7 +93,7 @@ export default function ProductCard({ product, compact = false }: { product: Pro
           <span className="text-lg font-bold text-text-primary">${product.price.toFixed(2)}</span>
           {product.discount && (
             <>
-              <span className="text-sm text-text-muted line-through">${product.discount.originalPrice.toFixed(2)}</span>
+              <span className="text-sm text-text-secondary line-through">${product.discount.originalPrice.toFixed(2)}</span>
               <span className="text-xs font-semibold text-danger">{product.discount.percent}% off</span>
             </>
           )}

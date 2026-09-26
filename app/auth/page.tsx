@@ -68,7 +68,7 @@ function AuthForm() {
   return (
     <div className="mx-auto max-w-md px-6 py-24">
       <div className="rounded-2xl border border-border bg-background p-8 shadow-sm">
-        <Link href="/" className="flex items-center justify-center gap-0.5 text-2xl tracking-tight">
+        <Link href="/" aria-label="TechDrop home" className="flex items-center justify-center gap-0.5 text-2xl tracking-tight">
           <span className="font-bold text-text-primary">Tech</span>
           <span className="font-bold text-accent-secondary">Drop</span>
           <span aria-hidden="true" className="ml-0.5">⚡</span>
@@ -176,7 +176,7 @@ function AuthForm() {
         </form>
       </div>
 
-      <p className="mt-6 text-center text-xs text-text-muted">
+      <p className="mt-6 text-center text-xs text-text-secondary">
         By continuing you agree to our Terms of Use and Privacy Notice.
       </p>
       <p className="mt-4 text-center text-sm">

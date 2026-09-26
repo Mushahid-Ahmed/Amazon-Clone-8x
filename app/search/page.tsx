@@ -80,9 +80,12 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
           </div>
 
           {results.length > 0 ? (
-            <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 xl:grid-cols-3">
-              {results.map((product) => <ProductCard key={product.id} product={product} />)}
-            </div>
+            <>
+              <h2 className="sr-only">Products</h2>
+              <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 xl:grid-cols-3">
+                {results.map((product) => <ProductCard key={product.id} product={product} />)}
+              </div>
+            </>
           ) : (
             <div className="rounded-2xl border border-border bg-surface px-6 py-20 text-center">
               <h2 className="text-xl font-semibold text-text-primary">No results found</h2>

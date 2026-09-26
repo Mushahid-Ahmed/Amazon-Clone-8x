@@ -37,7 +37,7 @@ export default function HomePage() {
   return (
     <>
       <section className="mx-auto max-w-7xl px-6 py-24 sm:py-32">
-        <span className="mb-6 inline-block rounded-full bg-surface-raised px-3 py-1 text-xs font-medium text-text-secondary">
+        <span className="mb-6 inline-block rounded-full bg-surface-raised px-3 py-1 text-xs font-medium text-text-primary">
           ⚡ Premium Tech Marketplace
         </span>
         <h1 className="max-w-4xl text-4xl font-bold leading-tight tracking-tight text-text-primary sm:text-6xl">

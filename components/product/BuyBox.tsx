@@ -30,12 +30,12 @@ export default function BuyBox({ product }: { product: Product }) {
   }
 
   return (
-    <div>
+    <aside aria-label="Purchase options">
       <div className="mt-5 flex flex-wrap items-baseline gap-3">
         <span className="text-3xl font-bold tracking-tight text-text-primary">${product.price.toFixed(2)}</span>
         {product.discount && (
           <>
-            <span className="text-lg text-text-muted line-through">${product.discount.originalPrice.toFixed(2)}</span>
+            <span className="text-lg text-text-secondary line-through">${product.discount.originalPrice.toFixed(2)}</span>
             <span className="text-sm font-semibold text-success">
               Save ${savings.toFixed(2)} ({product.discount.percent}% off)
             </span>
@@ -115,6 +115,6 @@ export default function BuyBox({ product }: { product: Product }) {
       </ul>
 
       <Toast message={message} />
-    </div>
+    </aside>
   );
 }
