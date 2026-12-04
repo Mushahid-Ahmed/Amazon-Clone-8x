@@ -1,10 +1,11 @@
-import { redirect } from "next/navigation";
-import { notFound } from "next/navigation";
+import type { Metadata } from "next";
+import { notFound, redirect } from "next/navigation";
 import { z } from "zod";
 import AdminDashboard from "../../components/admin/AdminDashboard";
 import { createSupabaseServerClient, hasSupabaseConfig } from "../../lib/supabase/server";
 
 export const dynamic = "force-dynamic";
+export const metadata: Metadata = { robots: { index: false, follow: false } };
 
 const searchSummarySchema = z.object({
   searches_24h: z.number().int().nonnegative(),

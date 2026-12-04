@@ -76,7 +76,7 @@ export default function AdminDashboard({
                 <div className="mt-3 flex flex-wrap gap-2">
                   {listing.images.map((path, index) => (
                     <div key={path} className="relative h-24 w-24 overflow-hidden rounded-lg bg-surface">
-                      <Image src={getListingImageUrl(path)} alt={`${listing.title}, photo ${index + 1}`} fill unoptimized className="object-cover" />
+                      <Image src={getListingImageUrl(path)} alt={`${listing.title}, photo ${index + 1}`} fill className="object-cover" />
                     </div>
                   ))}
                 </div>

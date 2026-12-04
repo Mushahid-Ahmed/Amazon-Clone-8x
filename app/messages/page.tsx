@@ -3,7 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createSupabaseServerClient, hasSupabaseConfig } from "../../lib/supabase/server";
 
-export const metadata: Metadata = { title: "Messages" };
+export const metadata: Metadata = { title: "Messages", robots: { index: false, follow: false } };
 export const dynamic = "force-dynamic";
 
 export default async function MessagesPage() {

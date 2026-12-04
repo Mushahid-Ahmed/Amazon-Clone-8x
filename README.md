@@ -87,6 +87,9 @@ npm run test:a11y
 The Vercel build runs `next build` only. It does not create schema, seed
 records, delete data, or mutate the production database. Apply reviewed SQL
 migrations explicitly and only after checking project ownership and backups.
+- Global response headers are configured in `next.config.ts`; listing photos
+  use Next.js image optimization and allow only the configured Supabase
+  `listing-images` path. Private app routes are excluded from search crawling.
 
 ## Audit and logs
 

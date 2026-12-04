@@ -29,7 +29,7 @@ export default async function ListingPage({ params }: Props) {
         <div className="grid gap-3 sm:grid-cols-2">
           {listing.images.map((path, index) => (
             <div key={path} className="relative aspect-square overflow-hidden rounded-2xl bg-surface">
-              <Image src={getListingImageUrl(path)} alt={`${listing.title}, photo ${index + 1}`} fill unoptimized className="object-cover" />
+              <Image src={getListingImageUrl(path)} alt={`${listing.title}, photo ${index + 1}`} fill className="object-cover" />
             </div>
           ))}
         </div>

@@ -4,7 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import MessageComposer from "../../../components/marketplace/MessageComposer";
 import { createSupabaseServerClient, hasSupabaseConfig } from "../../../lib/supabase/server";
 
-export const metadata: Metadata = { title: "Conversation" };
+export const metadata: Metadata = { title: "Conversation", robots: { index: false, follow: false } };
 export const dynamic = "force-dynamic";
 
 type Props = { params: Promise<{ id: string }> };

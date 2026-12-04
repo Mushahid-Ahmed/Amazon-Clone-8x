@@ -59,7 +59,7 @@ export default function MyListingsPage() {
         {listings.map((listing) => (
           <article key={listing.id} className="flex flex-wrap items-center gap-4 rounded-2xl border border-border p-4">
             <div className="relative h-24 w-24 shrink-0 overflow-hidden rounded-xl bg-surface">
-              {listing.images[0] && <Image src={getListingImageUrl(listing.images[0])} alt={`${listing.title} listing photo`} fill unoptimized className="object-cover" />}
+              {listing.images[0] && <Image src={getListingImageUrl(listing.images[0])} alt={`${listing.title} listing photo`} fill className="object-cover" />}
             </div>
             <div className="min-w-0 flex-1">
               <h2 className="font-semibold">{listing.title}</h2>

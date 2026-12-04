@@ -166,6 +166,11 @@ Never report targets as passed without captured measurements/query output.
 No push, deployment, production schema change, destructive cleanup, or
 credential-dependent integration until prerequisites are available.
 
+Implementation checkpoint: safe default response headers, an explicit private
+route robots policy, and Supabase-host-scoped image optimization are configured.
+No domain-specific sitemap/canonical URL, deployment, backup/restore test,
+monitoring integration, legal review, or performance measurement is claimed.
+
 ## Blockers and unavailable evidence
 
 - No Supabase project keys/URL, OTP/email provider credentials, Vercel or

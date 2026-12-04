@@ -10,7 +10,7 @@ export default function ListingCard({ listing }: { listing: ListingSummary }) {
       <Link href={`/listing/${listing.id}`} className="block">
         <div className="relative aspect-[4/3] bg-surface">
           {image ? (
-            <Image src={image} alt={`${listing.title} listing photo`} fill unoptimized className="object-cover" />
+            <Image src={image} alt={`${listing.title} listing photo`} fill className="object-cover" />
           ) : (
             <div className="flex h-full items-center justify-center text-sm text-text-muted">No photo</div>
           )}
