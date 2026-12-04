@@ -1,9 +1,9 @@
 import Image from "next/image";
 import Link from "next/link";
-import type { Listing } from "../../lib/marketplace";
+import type { ListingSummary } from "../../lib/marketplace";
 import { formatPkr, getListingImageUrl } from "../../lib/marketplace";
 
-export default function ListingCard({ listing }: { listing: Listing }) {
+export default function ListingCard({ listing }: { listing: ListingSummary }) {
   const image = listing.images[0] ? getListingImageUrl(listing.images[0]) : "";
   return (
     <article className="overflow-hidden rounded-2xl border border-border bg-background">

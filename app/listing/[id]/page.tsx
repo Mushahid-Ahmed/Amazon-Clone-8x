@@ -32,7 +32,7 @@ export default async function ListingPage({ params }: Props) {
           ))}
         </div>
         <div>
-          <p className="text-sm font-semibold text-accent-secondary">{listing.category}</p>
+          <p className="text-sm font-semibold text-accent-secondary">{listing.category} · {listing.subcategory}</p>
           <h1 className="mt-2 text-3xl font-bold tracking-tight text-text-primary">{listing.title}</h1>
           <p className="mt-4 text-2xl font-bold text-text-primary">{formatPkr(listing.price_pkr)}</p>
           <dl className="mt-8 divide-y divide-border rounded-2xl border border-border">

@@ -18,10 +18,11 @@ expected until sellers publish real devices.
 1. Create a Supabase project and enable phone authentication/OTP and email
    magic links in its Auth settings. Configure the relevant trusted SMS/email
    providers and redirect URLs for the local and deployed origins.
-2. Apply `supabase/migrations/202612050001_marketplace.sql` to the project.
-   The migration creates the initial profile, seller and listing tables, RLS
-   policies, image bucket and phone-verification checks. Review the SQL and
-   back up any existing project before applying it.
+2. Apply `supabase/migrations/202612050001_marketplace.sql`, then
+   `supabase/migrations/202612050002_structured_search.sql`. These migrations
+   create profile, seller, listing and search tables; RLS policies; image
+   storage; aliases; and the structured search functions. Review the SQL and
+   back up any existing project before applying them.
 3. Copy `.env.example` to `.env.local` and set
    `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` from the
    Supabase project API settings. Never expose a service-role key to the
@@ -41,7 +42,7 @@ access are required to exercise signup and real listing submissions.
 
 - Phone OTP is the publishing verification path. Email magic-link sign-in is
   available as a fallback but does not authorize publishing.
-- Listings require structured device fields, a Pakistan city/area, PKR price,
+- Listings require structured device fields and device type, a Pakistan city/area, PKR price,
   condition, PTA status for phones, and 1–8 seller-uploaded images.
 - The server generates listing titles from brand/model/variant, stores only an
   optional last-four IMEI suffix, and submits new listings in
@@ -50,9 +51,14 @@ access are required to exercise signup and real listing submissions.
   `listing-images` bucket. Only owner-scoped uploads are allowed.
 - Search results and public details include only `active` listings. Moderation
   activation and the broader trust/admin workflows are not implemented yet.
-- Browse search currently uses a limited title match. The normalized query
-  parser, model aliases, hard brand/model filters, trigram fallback, facets,
-  saved alerts and query analytics are Phase 2 work.
+- Browse search parses Unicode-normalized brand/model/category/device type,
+  variant, PTA, city/area and PKR price terms. Explicit brand/model filters
+  are hard constraints; model typo fallback stays within the selected brand.
+  Search uses Postgres full-text and `pg_trgm`, returns database-derived facets
+  and counts, and records minimized query/zero-result events. Model alias
+  coverage is intentionally limited to the curated entries in the migration.
+- Signed-in users can save zero-result searches. Saved alerts are stored
+  privately, but notification delivery is not active yet.
 - No escrow/card payment is integrated or promised. Buyers and sellers must
   agree on a safe local transaction.
 

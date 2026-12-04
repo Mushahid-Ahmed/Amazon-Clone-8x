@@ -10,7 +10,7 @@ export const GET = withApi(async () => {
   const { supabase, user } = await requireVerifiedPhoneUser();
   const { data, error } = await supabase
     .from("listings")
-    .select("id,title,brand,model,category,condition,price_pkr,city,area,images,status,created_at")
+    .select("id,title,brand,model,category,subcategory,condition,price_pkr,city,area,images,status,created_at")
     .eq("seller_id", user.id)
     .order("created_at", { ascending: false });
   if (error) throw new ApiError(502, "LISTINGS_UNAVAILABLE", "Could not load your listings.");

@@ -44,6 +44,15 @@ test("marketplace API never seeds demo supply", async ({ request }) => {
     expect(response.status()).toBe(200);
     expect(Array.isArray(result.listings)).toBe(true);
   }
+
+  const searchResponse = await request.get("/api/search?q=Motorola%20Edge%202022");
+  const searchResult = await searchResponse.json() as { listings?: unknown[]; error?: { code?: string } };
+  if (searchResponse.status() === 503) {
+    expect(searchResult.error?.code).toBe("MARKETPLACE_NOT_CONFIGURED");
+  } else {
+    expect(searchResponse.status()).toBe(200);
+    expect(Array.isArray(searchResult.listings)).toBe(true);
+  }
 });
 
 test("accessibility: empty marketplace homepage has no serious violations", async ({ page }) => {

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { LISTING_CATEGORIES, CONDITIONS, PTA_STATUSES, PAKISTAN_CITIES } from "../../../../lib/marketplace";
+import { isSubcategoryForCategory, LISTING_CATEGORIES, CONDITIONS, PTA_STATUSES, PAKISTAN_CITIES } from "../../../../lib/marketplace";
 import { ApiError, ok, parseBody, withApi } from "../../../../lib/server/http";
 import { requireVerifiedPhoneUser } from "../../../../lib/supabase/auth";
 import { hasSupabaseConfig } from "../../../../lib/supabase/server";
@@ -13,7 +13,7 @@ export const GET = withApi(async (_request, context) => {
   const { id } = await context.params;
   const { data, error } = await supabase
     .from("listings")
-    .select("id,title,brand,model,category,variant,condition,price_pkr,city,area,pta_status,imei_last_four,seller_notes,images,status")
+    .select("id,title,brand,model,category,subcategory,variant,condition,price_pkr,city,area,pta_status,imei_last_four,seller_notes,images,status")
     .eq("id", id)
     .eq("seller_id", user.id)
     .maybeSingle();
@@ -26,6 +26,7 @@ const updateSchema = z.object({
   brand: z.string().trim().min(1).max(80).optional(),
   model: z.string().trim().min(1).max(120).optional(),
   category: z.enum(LISTING_CATEGORIES).optional(),
+  subcategory: z.string().trim().min(1).max(40).optional(),
   variant: z.string().trim().max(120).nullable().optional(),
   condition: z.enum(CONDITIONS).optional(),
   price_pkr: z.number().int().min(1).max(1_000_000_000).optional(),
@@ -44,7 +45,7 @@ export const PATCH = withApi(async (request, context) => {
   const input = await parseBody(updateSchema, request);
   const { data: current, error: readError } = await supabase
     .from("listings")
-    .select("id,brand,model,variant,category")
+    .select("id,brand,model,variant,category,subcategory")
     .eq("id", id)
     .eq("seller_id", user.id)
     .maybeSingle();
@@ -60,6 +61,11 @@ export const PATCH = withApi(async (request, context) => {
   const model = input.model ?? current.model;
   const variant = input.variant === undefined ? current.variant : input.variant;
   const category = input.category ?? current.category;
+  const subcategory = input.subcategory ?? current.subcategory;
+  if (!isSubcategoryForCategory(category, subcategory)) {
+    throw new ApiError(400, "VALIDATION_ERROR", "Select a device type that matches the category.");
+  }
+  update.subcategory = subcategory;
   if (category === "Phones" && input.category !== undefined && input.category !== current.category && !input.pta_status) {
     throw new ApiError(400, "VALIDATION_ERROR", "Select the phone's PTA status.");
   }

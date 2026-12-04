@@ -1,31 +1,25 @@
 import { createSupabasePublicServerClient, hasSupabaseConfig } from "./supabase/server";
-import { getListingImageUrl, type Listing } from "./marketplace";
+import { getListingImageUrl, type ListingSummary } from "./marketplace";
 
 const publicListingFields =
-  "id,title,brand,model,category,variant,condition,price_pkr,city,area,pta_status,images,status,created_at";
+  "id,title,brand,model,category,subcategory,variant,condition,price_pkr,city,area,pta_status,images,status,created_at";
 
-export async function getActiveListings(query = ""): Promise<Listing[]> {
+export async function getActiveListings(): Promise<ListingSummary[]> {
   if (!hasSupabaseConfig()) return [];
   const supabase = createSupabasePublicServerClient();
-  let request = supabase
+  const request = supabase
     .from("listings")
     .select(publicListingFields)
     .eq("status", "active")
     .order("created_at", { ascending: false })
     .limit(48);
 
-  const normalizedQuery = query.trim();
-  if (normalizedQuery) {
-    const safeQuery = normalizedQuery.replace(/[,%()]/g, " ").trim();
-    if (safeQuery) request = request.ilike("title", `%${safeQuery}%`);
-  }
-
   const { data, error } = await request;
   if (error) throw new Error(`Could not load active listings: ${error.message}`);
-  return (data ?? []) as Listing[];
+  return (data ?? []) as ListingSummary[];
 }
 
-export async function getActiveListing(id: string): Promise<Listing | null> {
+export async function getActiveListing(id: string): Promise<ListingSummary | null> {
   if (!hasSupabaseConfig()) return null;
   const supabase = createSupabasePublicServerClient();
   const { data, error } = await supabase
@@ -36,7 +30,7 @@ export async function getActiveListing(id: string): Promise<Listing | null> {
     .maybeSingle();
 
   if (error) throw new Error(`Could not load listing: ${error.message}`);
-  return data as Listing | null;
+  return data as ListingSummary | null;
 }
 
 export { getListingImageUrl };

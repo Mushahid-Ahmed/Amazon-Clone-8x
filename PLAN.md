@@ -85,6 +85,11 @@ records; publish safely blocks without OTP/provider configuration; real
 listing flow can be exercised when credentials exist. No production DB
 mutation until provenance, backup and restore are confirmed.
 
+Implementation checkpoint: the Phase 1 foundation was committed as
+`31486bc0d332a2ae37268e8753f6bf1836cba147`. Lint, TypeScript checking, test
+discovery and the production dependency audit passed. Database-backed flows
+remain unexercised because no Supabase project credentials are configured.
+
 ## Phase 2 — structured search
 
 1. Normalize Unicode, case, punctuation, token boundaries and regional
@@ -107,6 +112,17 @@ mutation until provenance, backup and restore are confirmed.
 Acceptance evidence: exact supplied acceptance cases pass against test-only
 controlled rows, including cross-brand negatives. No test fixture is shipped
 as user-facing supply.
+
+Implementation checkpoint: structured parsing, alias tables, hard brand and
+model filters, same-brand trigram fallback, device subcategories, live-result
+facets/counts, zero-result alternatives, private saved searches and minimized
+query events are implemented in the Phase 2 worktree. Six parser acceptance
+tests pass, including Motorola Edge 2022 brand isolation, keyboard precision,
+PTA, price ranges/lakh shorthand, city/area and Urdu aliases. The SQL/RLS
+search path has not been exercised against controlled database rows because
+no Supabase project is configured; the full separate brief attachment is also
+not present in the workspace, so only its examples captured in the task
+context can be tested here.
 
 ## Phase 3 — trust and safety
 
@@ -148,6 +164,10 @@ credential-dependent integration until prerequisites are available.
   found in the audited files.
 - The live homepage is verified; live DB provenance, other deployed routes,
   production API responses, restore time and performance metrics are not.
+- The production build and browser/API E2E run are blocked on this Windows
+  host because Application Control denies execution of Tailwind's native
+  `@tailwindcss/oxide-win32-x64-msvc` module. This is a host policy restriction,
+  not a sandbox failure.
 - The task body supplies the brief's principles and specific Motorola/
   keyboard cases, but no separate 162-line attachment file is in the
   workspace. Preserve these cases and add the remaining exact acceptance

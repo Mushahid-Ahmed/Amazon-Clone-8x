@@ -2,7 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { CONDITIONS, LISTING_CATEGORIES, PAKISTAN_CITIES, PTA_STATUSES } from "../../lib/marketplace";
+import { CATEGORY_SUBCATEGORIES, CONDITIONS, LISTING_CATEGORIES, PAKISTAN_CITIES, PTA_STATUSES } from "../../lib/marketplace";
 import { createSupabaseBrowserClient } from "../../lib/supabase/browser";
 
 const fieldClass = "mt-1 w-full rounded-xl border border-border bg-background px-4 py-3 text-text-primary outline-none focus:border-accent-secondary";
@@ -46,7 +46,7 @@ export default function ListingForm() {
       }
 
       const payload = Object.fromEntries(
-        ["brand", "model", "category", "variant", "condition", "price_pkr", "city", "area", "pta_status", "imei_last_four", "seller_notes"]
+        ["brand", "model", "category", "subcategory", "variant", "condition", "price_pkr", "city", "area", "pta_status", "imei_last_four", "seller_notes"]
           .map((key) => [key, String(formData.get(key) ?? "")]),
       );
       const response = await fetch("/api/listings", {
@@ -77,6 +77,11 @@ export default function ListingForm() {
         <label className="text-sm font-medium">Category
           <select name="category" value={category} onChange={(event) => setCategory(event.target.value as typeof category)} className={fieldClass}>
             {LISTING_CATEGORIES.map((item) => <option key={item}>{item}</option>)}
+          </select>
+        </label>
+        <label className="text-sm font-medium">Device type
+          <select name="subcategory" required className={fieldClass}>
+            {CATEGORY_SUBCATEGORIES[category].map((item) => <option key={item}>{item}</option>)}
           </select>
         </label>
         <label className="text-sm font-medium">Brand

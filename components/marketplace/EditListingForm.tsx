@@ -2,13 +2,14 @@
 
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { CONDITIONS, LISTING_CATEGORIES, PAKISTAN_CITIES, PTA_STATUSES, type Listing } from "../../lib/marketplace";
+import { CATEGORY_SUBCATEGORIES, CONDITIONS, LISTING_CATEGORIES, PAKISTAN_CITIES, PTA_STATUSES, type Listing } from "../../lib/marketplace";
 
 const fieldClass = "mt-1 w-full rounded-xl border border-border bg-background px-4 py-3 text-text-primary outline-none focus:border-accent-secondary";
 
 export default function EditListingForm({ listing }: { listing: Listing }) {
   const router = useRouter();
   const [category, setCategory] = useState(listing.category);
+  const [subcategory, setSubcategory] = useState(listing.subcategory);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -42,7 +43,8 @@ export default function EditListingForm({ listing }: { listing: Listing }) {
   return (
     <form onSubmit={submit} className="space-y-5 rounded-2xl border border-border p-6">
       <div className="grid gap-5 sm:grid-cols-2">
-        <label className="text-sm font-medium">Category<select name="category" value={category} onChange={(event) => setCategory(event.target.value as typeof category)} className={fieldClass}>{LISTING_CATEGORIES.map((item) => <option key={item}>{item}</option>)}</select></label>
+        <label className="text-sm font-medium">Category<select name="category" value={category} onChange={(event) => { const next = event.target.value as typeof category; setCategory(next); setSubcategory(CATEGORY_SUBCATEGORIES[next][0]); }} className={fieldClass}>{LISTING_CATEGORIES.map((item) => <option key={item}>{item}</option>)}</select></label>
+        <label className="text-sm font-medium">Device type<select name="subcategory" value={subcategory} onChange={(event) => setSubcategory(event.target.value as typeof subcategory)} className={fieldClass}>{CATEGORY_SUBCATEGORIES[category].map((item) => <option key={item}>{item}</option>)}</select></label>
         <label className="text-sm font-medium">Brand<input name="brand" defaultValue={listing.brand} required maxLength={80} className={fieldClass} /></label>
         <label className="text-sm font-medium">Model<input name="model" defaultValue={listing.model} required maxLength={120} className={fieldClass} /></label>
         <label className="text-sm font-medium">Variant or specs<input name="variant" defaultValue={listing.variant ?? ""} maxLength={120} className={fieldClass} /></label>
