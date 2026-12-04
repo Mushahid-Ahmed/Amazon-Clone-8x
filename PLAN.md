@@ -1,0 +1,154 @@
+# TechDrop production rebuild plan
+
+## Architecture and reversible defaults
+
+- Keep Next.js App Router, TypeScript, React, Tailwind, Zod and Vercel.
+- Adopt Supabase Postgres/Auth/Storage/Realtime: existing Prisma/Postgres is
+  only an audited seeded retail demo, with no seller model, RLS, OTP, uploads
+  or realtime messaging. Do not cut over or mutate an existing production DB
+  until ownership, provenance, export, backup and restore are verified.
+- Use Postgres structured columns, full-text search, `pg_trgm`, and explicit
+  alias tables. No Elasticsearch or Meilisearch.
+- Validate all boundaries with Zod; enable RLS on every table. Keep service
+  role server-only. Admin actions are role-checked, server-side and audited.
+- Browsing is anonymous. Require verified phone OTP to publish; email magic
+  link is fallback, never a silent verification bypass. Missing provider
+  configuration blocks publish rather than returning success-shaped output.
+- PKR only (store integer rupees or minor units consistently); controlled
+  Pakistan city/area values; meetup/COD/bank transfer only. No escrow or card
+  payment claims.
+- Preserve existing data and `.agent-logs/`. No production seeds, fake rows or
+  sample fixtures. Do not delete/transform legacy database rows until a
+  provenance report, verified backup and restore test exist.
+- Publish only owner-created, phone-verified, valid, moderated listings with
+  real seller-uploaded images. Canonical title is derived from structured
+  fields; seller notes are not indexed. Correct empty supply is an honest
+  empty state.
+
+## Target schema
+
+Use UUID primary keys and UTC timestamps, with RLS and suitable indexes for
+every table.
+
+| Table | Core data / constraints |
+|---|---|
+| `profiles` | `id = auth.users.id`, display name, phone and verification timestamp, email verification timestamp, account status. Users edit only permitted own fields. |
+| `seller_profiles` | Profile FK, seller status (`pending`, `verified`, `suspended`), safe public fields, private verification references. Only audited server-side moderators change status. |
+| `cities`, `areas` | Controlled Pakistan city/area IDs, canonical localized names and aliases; read-only to ordinary clients. |
+| `categories`, `brands`, `models`, `brand_aliases`, `model_aliases` | Controlled tech-only taxonomy; canonical model resolution and spelling/transliteration aliases. |
+| `listings` | Seller/category/brand/model FKs, canonical title, validated variant/spec JSONB, condition, PKR price, city/area, applicable PTA status, optional masked-only IMEI suffix, seller notes, moderation/lifecycle state, expiry and timestamps. Never store full IMEI. |
+| `listing_images` | Listing FK, storage key, display order and validated media metadata; write limited to owner/server. Only real listing photos. |
+| `saved_searches` | Owner FK, normalized query/structured filters, enabled flag and timestamps; owner-only. |
+| `reports`, `moderation_actions` | Reporter/listing/reason/status and moderator actor/action/reason/time; restricted visibility and audited changes. |
+| `conversations`, `messages` | Listing and participants, membership constraint, status and message/time; RLS to participants, rate limits and contact safeguards. |
+| `listing_events`, `query_events`, `admin_audit_log` | Lifecycle, minimized query/zero-result and privileged action events. Retention and field privacy policy; never log secrets/full phone/full IMEI. |
+
+Lifecycle is `draft -> pending_review -> active -> sold/removed/expired`.
+Material edits may return a listing to review; only active listings are
+searchable. Expiry jobs run idempotently through Vercel Cron or pg_cron.
+
+## Phase 0 — audit (complete before production code)
+
+1. Inspect deployed URL and repository; document every route, data source,
+   fake/unbacked claim, dead link, auth/seller/search capability, dependency,
+   deployment and Git state.
+2. Create and review `AUDIT.md` and `PLAN.md` before production-code changes.
+3. Keep `.agent-logs/`; explicitly label unverified production facts.
+4. Report Phase 0 summary to coordinator, then proceed to Phase 1 without
+   waiting.
+
+Evidence: static route/schema/seed/config audit and live homepage inspection
+are recorded in `AUDIT.md`. Production database, APIs, deployment settings and
+other live routes remain unverified.
+
+## Phase 1 — truth reset and first real listings
+
+1. Remove all seed-on-request/build/deploy paths, seeded products/reviews/demo
+   accounts, fixed stock and fabricated rating, bestseller, deal, urgency,
+   delivery and payment claims. Retire legacy Shopday files and replace
+   retail-only routes with honest marketplace destinations/redirects.
+2. Add safe Supabase configuration and server/client boundaries. Missing
+   credentials yield explicit unavailable/setup state, never fake data.
+3. Implement auth with phone OTP verification required to publish, email
+   magic-link fallback, seller onboarding and explicit seller status.
+4. Implement listing create/edit/remove, actual image upload, detail, and
+   “my listings.” Derive seller, status, title and totals on trusted server
+   paths; do not trust client owner/status/price.
+5. Enforce tech-only taxonomy, condition, city, valid PKR price, PTA status
+   where applicable and masked-only IMEI. Hide pending/unapproved listings.
+6. Add focused tests for empty no-seed state, anonymous/phone-unverified
+   publish denial, RLS/owner isolation, validation, upload authorization and
+   discoverability only after moderation.
+
+Acceptance evidence: no production seed path or fabricated user-facing
+records; publish safely blocks without OTP/provider configuration; real
+listing flow can be exercised when credentials exist. No production DB
+mutation until provenance, backup and restore are confirmed.
+
+## Phase 2 — structured search
+
+1. Normalize Unicode, case, punctuation, token boundaries and regional
+   transliteration in one tested query parser. Resolve explicit aliases to
+   canonical category/brand/model.
+2. Extract structured brand, model, variant, PTA, city/area, PKR range and
+   category filters. Apply explicit brand/model as hard SQL filters before
+   ranking. Fuzzy fallback is restricted to that resolved brand and never
+   broadens across brands.
+3. Query active listings only with Postgres full-text and `pg_trgm`; do not
+   index seller notes, private contact data or full IMEI.
+4. Return facets/counts from the actual filtered population. For zero results,
+   present safe query alternatives and saved alerts. Log privacy-minimized
+   normalized queries and zero-result events.
+5. Implement tests for every acceptance example in the supplied brief,
+   especially Motorola Edge 2022 never returning Samsung and keyboard model/
+   variant precision, plus aliases, typo handling, filters and facet/count
+   correctness.
+
+Acceptance evidence: exact supplied acceptance cases pass against test-only
+controlled rows, including cross-brand negatives. No test fixture is shipped
+as user-facing supply.
+
+## Phase 3 — trust and safety
+
+1. Add moderation queue, seller verification, reporting, audited admin
+   actions and least-privilege server-only admin credentials.
+2. Add suspension/ban enforcement, participant-only chat, contact sharing
+   protections, expiry lifecycle and shared/distributed rate limiting.
+3. Add privacy-reviewed event/audit retention and protected zero-result
+   dashboards.
+4. Test report-to-moderation, ban enforcement, RLS, private-data isolation,
+   contact/message rate limits, expiry idempotency and audit completeness.
+
+Acceptance evidence: report/ban actions are reproducible and audited;
+unauthorized users cannot access private listings, messages or reports.
+
+## Phase 4 — launch hardening and release
+
+1. Review SEO/indexing, mobile performance, image optimization, headers,
+   dependency exposure, accessibility, rate limits, backups/restore,
+   monitoring/alerts and Pakistan legal/privacy requirements.
+2. Configure cron, verify backup restore under 10 minutes, and add Sentry only
+   after credentials and sensitive-field scrubbing are verified.
+3. Gather launch evidence: production listing-provenance DB query; fake-claim
+   grep/manual review; Playwright search suite with cross-brand guard; admin
+   zero-result logs; signup-to-list/contact/sold under 3 minutes; Lighthouse
+   mobile >=90 and throttled-4G LCP <2.5s.
+4. Configure custom domain/project rename only after account/DNS ownership,
+   deployment credentials and rollback path are confirmed. Deploy only after
+   gates pass and production supply provenance is proven.
+
+Never report targets as passed without captured measurements/query output.
+No push, deployment, production schema change, destructive cleanup, or
+credential-dependent integration until prerequisites are available.
+
+## Blockers and unavailable evidence
+
+- No Supabase project keys/URL, OTP/email provider credentials, Vercel or
+  production DB access, domain ownership proof, or Sentry credentials were
+  found in the audited files.
+- The live homepage is verified; live DB provenance, other deployed routes,
+  production API responses, restore time and performance metrics are not.
+- The task body supplies the brief's principles and specific Motorola/
+  keyboard cases, but no separate 162-line attachment file is in the
+  workspace. Preserve these cases and add the remaining exact acceptance
+  examples if the attachment becomes available.
