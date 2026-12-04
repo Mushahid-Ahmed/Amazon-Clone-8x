@@ -1,0 +1,60 @@
+import type { Metadata } from "next";
+import Image from "next/image";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { formatPkr, getListingImageUrl } from "../../../lib/marketplace";
+import { getActiveListing } from "../../../lib/marketplace-server";
+
+type Props = { params: Promise<{ id: string }> };
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const { id } = await params;
+  const listing = await getActiveListing(id);
+  return listing
+    ? { title: listing.title, description: `${listing.condition} ${listing.brand} ${listing.model} listed in ${listing.city}, Pakistan.` }
+    : { title: "Listing not found" };
+}
+
+export default async function ListingPage({ params }: Props) {
+  const { id } = await params;
+  const listing = await getActiveListing(id);
+  if (!listing) notFound();
+
+  return (
+    <article className="mx-auto max-w-6xl px-6 py-10">
+      <Link href="/search" className="text-sm font-medium text-accent-secondary hover:underline">← Browse listings</Link>
+      <div className="mt-6 grid gap-10 lg:grid-cols-2">
+        <div className="grid gap-3 sm:grid-cols-2">
+          {listing.images.map((path, index) => (
+            <div key={path} className="relative aspect-square overflow-hidden rounded-2xl bg-surface">
+              <Image src={getListingImageUrl(path)} alt={`${listing.title}, photo ${index + 1}`} fill unoptimized className="object-cover" />
+            </div>
+          ))}
+        </div>
+        <div>
+          <p className="text-sm font-semibold text-accent-secondary">{listing.category}</p>
+          <h1 className="mt-2 text-3xl font-bold tracking-tight text-text-primary">{listing.title}</h1>
+          <p className="mt-4 text-2xl font-bold text-text-primary">{formatPkr(listing.price_pkr)}</p>
+          <dl className="mt-8 divide-y divide-border rounded-2xl border border-border">
+            <Detail label="Condition" value={listing.condition} />
+            <Detail label="Location" value={`${listing.area}, ${listing.city}`} />
+            {listing.variant && <Detail label="Variant" value={listing.variant} />}
+            {listing.category === "Phones" && <Detail label="PTA status" value={listing.pta_status} />}
+          </dl>
+          <p className="mt-6 text-sm text-text-secondary">
+            This listing was submitted by a seller on TechDrop. Verify the device and agree on a safe local transaction before payment.
+          </p>
+        </div>
+      </div>
+    </article>
+  );
+}
+
+function Detail({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex justify-between gap-4 px-4 py-3 text-sm">
+      <dt className="text-text-secondary">{label}</dt>
+      <dd className="text-right font-medium text-text-primary">{value}</dd>
+    </div>
+  );
+}

@@ -1,102 +1,60 @@
-import Link from "next/link";
 import type { Metadata } from "next";
-import SearchFilters from "../../components/SearchFilters";
-import SearchSort from "../../components/SearchSort";
-import ProductCard from "../../components/product/ProductCard";
-import { products } from "../../data/products";
-import { filterAndSortProducts, type SearchSort as SearchSortType } from "../../lib/search";
+import ListingCard from "../../components/marketplace/ListingCard";
+import { getActiveListings } from "../../lib/marketplace-server";
+import { hasSupabaseConfig } from "../../lib/supabase/server";
 
-type SearchParams = Record<string, string | string[] | undefined>;
-const sorts: SearchSortType[] = ["relevance", "price-low", "price-high", "rating", "newest", "best-sellers"];
+export const metadata: Metadata = {
+  title: "Browse tech listings",
+  description: "Search real seller-created technology listings in Pakistan.",
+};
 
-function first(value: string | string[] | undefined) { return Array.isArray(value) ? value[0] : value; }
-function number(value: string | undefined) { const parsed = value ? Number(value) : undefined; return parsed !== undefined && Number.isFinite(parsed) ? parsed : undefined; }
-function enabled(value: string | undefined) { return value === "1" || value === "true" || value === ""; }
+type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
-export async function generateMetadata({ searchParams }: { searchParams: Promise<SearchParams> }): Promise<Metadata> {
-  const params = await searchParams;
-  const query = first(params.q)?.trim();
-  const category = first(params.category);
-  const label = query ? `Search results for "${query}"` : category ? `${category} products` : "Search products";
-  return { title: `${label} | TechDrop`, description: `Browse ${label.toLowerCase()} on TechDrop.` };
+function first(value: string | string[] | undefined): string {
+  return Array.isArray(value) ? value[0] ?? "" : value ?? "";
 }
 
-export default async function SearchPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
+export default async function SearchPage({ searchParams }: { searchParams: SearchParams }) {
   const params = await searchParams;
-  const query = first(params.q)?.trim() ?? "";
-  const category = first(params.category);
-  const brandParam = first(params.brand);
-  const sortParam = first(params.sort);
-  const sort = sorts.includes(sortParam as SearchSortType) ? (sortParam as SearchSortType) : "relevance";
-  const minPrice = number(first(params.minPrice));
-  const maxPrice = number(first(params.maxPrice));
-  const minRating = number(first(params.minRating));
-  const brands = brandParam?.split(",").filter(Boolean) ?? [];
-  const prime = enabled(first(params.prime));
-  const deals = enabled(first(params.deals));
-
-  const results = filterAndSortProducts(products, {
-    query, category, brands, minPrice, maxPrice, minRating, prime, deals, sort,
-  });
-
-  const title = query ? `Results for "${query}"` : category ?? "All Products";
-  const active = {
-    q: query || undefined,
-    category: category ?? undefined,
-    brands,
-    minPrice,
-    maxPrice,
-    minRating,
-    prime,
-    deals,
-    sort: sortParam ?? undefined,
-  };
+  const query = first(params.q).trim();
+  const configured = hasSupabaseConfig();
+  const listings = configured ? await getActiveListings(query) : [];
 
   return (
-    <div className="mx-auto max-w-7xl px-6">
-      <div className="flex flex-col gap-8 lg:flex-row">
-        <div className="lg:sticky lg:top-32 lg:self-start">
-          <SearchFilters products={products} active={active} />
+    <section className="mx-auto max-w-7xl px-6 py-12">
+      <header className="mb-8">
+        <h1 className="text-3xl font-bold tracking-tight text-text-primary">Browse tech listings</h1>
+        <p className="mt-2 text-sm text-text-secondary">
+          {configured ? `${listings.length} active ${listings.length === 1 ? "listing" : "listings"}` : "Marketplace search is not configured."}
+        </p>
+      </header>
+      <form action="/search" className="mb-8 flex max-w-xl">
+        <label htmlFor="listing-query" className="sr-only">Search listings</label>
+        <input id="listing-query" name="q" defaultValue={query} placeholder="Brand, model or device" className="min-w-0 flex-1 rounded-l-xl border border-border px-4 py-3 outline-none focus:border-accent-secondary" />
+        <button className="rounded-r-xl bg-accent px-5 font-semibold text-white">Search</button>
+      </form>
+
+      {!configured ? (
+        <EmptyState title="Marketplace setup is incomplete" body="Supabase configuration is required to search live listings." />
+      ) : listings.length === 0 ? (
+        <EmptyState
+          title={query ? "No active listings found" : "No active listings yet"}
+          body={query ? "Try another brand or model. Only active seller-created listings are shown." : "There are no seller-created listings available right now."}
+        />
+      ) : (
+        <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+          {listings.map((listing) => <ListingCard key={listing.id} listing={listing} />)}
         </div>
+      )}
+    </section>
+  );
+}
 
-        <section className="min-w-0 flex-1 py-10">
-          <nav aria-label="Breadcrumb" className="mb-4 text-sm text-text-secondary">
-            <ol className="flex flex-wrap items-center gap-2">
-              <li><Link href="/" className="hover:text-text-primary hover:underline">Home</Link></li>
-              <li aria-hidden="true">/</li>
-              <li><Link href="/search" className="hover:text-text-primary hover:underline">Search</Link></li>
-              {query && (<><li aria-hidden="true">/</li><li className="text-text-primary" aria-current="page">{query}</li></>)}
-            </ol>
-          </nav>
-
-          <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
-            <div>
-              <h1 className="text-3xl font-bold tracking-tight text-text-primary sm:text-4xl">{title}</h1>
-              <p className="mt-1 text-sm text-text-secondary">
-                {results.length.toLocaleString()} {results.length === 1 ? "result" : "results"}
-              </p>
-            </div>
-            <SearchSort />
-          </div>
-
-          {results.length > 0 ? (
-            <>
-              <h2 className="sr-only">Products</h2>
-              <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 xl:grid-cols-3">
-                {results.map((product) => <ProductCard key={product.id} product={product} />)}
-              </div>
-            </>
-          ) : (
-            <div className="rounded-2xl border border-border bg-surface px-6 py-20 text-center">
-              <h2 className="text-xl font-semibold text-text-primary">No results found</h2>
-              <p className="mt-2 text-sm text-text-secondary">Try adjusting your filters or searching for something else.</p>
-              <Link href="/search" className="mt-6 inline-block rounded-full bg-accent px-6 py-2.5 text-sm font-semibold text-white transition hover:bg-accent-dark">
-                Clear filters
-              </Link>
-            </div>
-          )}
-        </section>
-      </div>
+function EmptyState({ title, body }: { title: string; body: string }) {
+  return (
+    <div className="rounded-2xl border border-dashed border-border bg-surface px-6 py-16 text-center">
+      <h2 className="text-lg font-semibold text-text-primary">{title}</h2>
+      <p className="mx-auto mt-2 max-w-lg text-sm text-text-secondary">{body}</p>
     </div>
   );
 }

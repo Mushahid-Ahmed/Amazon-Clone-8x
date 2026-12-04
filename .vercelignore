@@ -1,6 +1,7 @@
 node_modules
 .next
 out
+.agent-logs
 .env
 .test-tmp
 test-results

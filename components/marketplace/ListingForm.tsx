@@ -1,0 +1,129 @@
+"use client";
+
+import { useState, type FormEvent } from "react";
+import { useRouter } from "next/navigation";
+import { CONDITIONS, LISTING_CATEGORIES, PAKISTAN_CITIES, PTA_STATUSES } from "../../lib/marketplace";
+import { createSupabaseBrowserClient } from "../../lib/supabase/browser";
+
+const fieldClass = "mt-1 w-full rounded-xl border border-border bg-background px-4 py-3 text-text-primary outline-none focus:border-accent-secondary";
+
+export default function ListingForm() {
+  const router = useRouter();
+  const [category, setCategory] = useState<(typeof LISTING_CATEGORIES)[number]>("Phones");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    setError("");
+    const uploaded: string[] = [];
+    try {
+      const formData = new FormData(event.currentTarget);
+      const files = formData.getAll("images").filter((value): value is File => value instanceof File && value.size > 0);
+      if (files.length < 1 || files.length > 8) throw new Error("Upload between 1 and 8 listing photos.");
+      for (const file of files) {
+        if (!["image/jpeg", "image/png", "image/webp"].includes(file.type) || file.size > 5 * 1024 * 1024) {
+          throw new Error("Photos must be JPEG, PNG or WebP and no larger than 5 MB each.");
+        }
+      }
+
+      const supabase = createSupabaseBrowserClient();
+      if (!supabase) throw new Error("Marketplace setup is incomplete.");
+      const { data: { user }, error: authError } = await supabase.auth.getUser();
+      if (authError) throw authError;
+      if (!user?.phone || !user.phone_confirmed_at) throw new Error("Verify your phone with a one-time code before publishing.");
+      for (const file of files) {
+        const extension = file.type === "image/jpeg" ? "jpg" : file.type.slice("image/".length);
+        const path = `${user.id}/${crypto.randomUUID()}.${extension}`;
+        const { error: uploadError } = await supabase.storage.from("listing-images").upload(path, file, {
+          contentType: file.type,
+          upsert: false,
+        });
+        if (uploadError) throw uploadError;
+        uploaded.push(path);
+      }
+
+      const payload = Object.fromEntries(
+        ["brand", "model", "category", "variant", "condition", "price_pkr", "city", "area", "pta_status", "imei_last_four", "seller_notes"]
+          .map((key) => [key, String(formData.get(key) ?? "")]),
+      );
+      const response = await fetch("/api/listings", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...payload, images: uploaded }),
+      });
+      const result = await response.json() as { listing?: { id: string }; error?: { message?: string } };
+      if (!response.ok) throw new Error(result.error?.message ?? "Could not submit your listing.");
+      router.push("/seller/listings?submitted=1");
+    } catch (reason) {
+      if (uploaded.length) {
+        const supabase = createSupabaseBrowserClient();
+        if (supabase) {
+          const { error: cleanupError } = await supabase.storage.from("listing-images").remove(uploaded);
+          if (cleanupError) console.error("[listings] image cleanup failed:", cleanupError.message);
+        }
+      }
+      setError(reason instanceof Error ? reason.message : "Could not submit your listing.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form onSubmit={submit} className="space-y-5 rounded-2xl border border-border p-6">
+      <div className="grid gap-5 sm:grid-cols-2">
+        <label className="text-sm font-medium">Category
+          <select name="category" value={category} onChange={(event) => setCategory(event.target.value as typeof category)} className={fieldClass}>
+            {LISTING_CATEGORIES.map((item) => <option key={item}>{item}</option>)}
+          </select>
+        </label>
+        <label className="text-sm font-medium">Brand
+          <input name="brand" required maxLength={80} className={fieldClass} placeholder="e.g. Samsung" />
+        </label>
+        <label className="text-sm font-medium">Model
+          <input name="model" required maxLength={120} className={fieldClass} placeholder="e.g. Galaxy S23" />
+        </label>
+        <label className="text-sm font-medium">Variant or specs
+          <input name="variant" maxLength={120} className={fieldClass} placeholder="e.g. 256 GB, 8 GB RAM" />
+        </label>
+        <label className="text-sm font-medium">Condition
+          <select name="condition" required className={fieldClass}>{CONDITIONS.map((item) => <option key={item}>{item}</option>)}</select>
+        </label>
+        <label className="text-sm font-medium">Price (PKR)
+          <input name="price_pkr" type="number" min="1" max="1000000000" step="1" required className={fieldClass} />
+        </label>
+        <label className="text-sm font-medium">City
+          <select name="city" required className={fieldClass}>{PAKISTAN_CITIES.map((item) => <option key={item}>{item}</option>)}</select>
+        </label>
+        <label className="text-sm font-medium">Area
+          <input name="area" required maxLength={100} className={fieldClass} placeholder="Neighbourhood or area" />
+        </label>
+        {category === "Phones" && (
+          <>
+            <label className="text-sm font-medium">PTA status
+              <select name="pta_status" required className={fieldClass}>{PTA_STATUSES.filter((item) => item !== "Not applicable").map((item) => <option key={item}>{item}</option>)}</select>
+            </label>
+            <label className="text-sm font-medium">IMEI last four digits (optional)
+              <input name="imei_last_four" inputMode="numeric" pattern="[0-9]{4}" maxLength={4} className={fieldClass} placeholder="Only the last 4 digits" />
+            </label>
+          </>
+        )}
+      </div>
+      <label className="block text-sm font-medium">Your photos
+        <input name="images" type="file" accept="image/jpeg,image/png,image/webp" multiple required className={`${fieldClass} file:mr-3 file:rounded-full file:border-0 file:bg-surface file:px-3 file:py-2`} />
+        <span className="mt-1 block text-xs font-normal text-text-secondary">Upload 1–8 photos you took of this item. JPEG, PNG or WebP; up to 5 MB each. No stock images.</span>
+      </label>
+      <label className="block text-sm font-medium">Seller notes
+        <textarea name="seller_notes" rows={4} maxLength={4000} className={fieldClass} placeholder="Describe the device honestly, including any faults or included accessories." />
+        <span className="mt-1 block text-xs font-normal text-text-secondary">Seller notes are displayed on your listing but are not used in search.</span>
+      </label>
+      <p className="rounded-xl bg-surface p-4 text-sm text-text-secondary">After submission your listing is held for review. Do not share full IMEI numbers or sensitive personal information.</p>
+      {error && <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm text-danger">{error}</p>}
+      <button type="submit" disabled={busy} className="rounded-full bg-accent px-6 py-3 font-semibold text-white disabled:opacity-60">
+        {busy ? "Submitting…" : "Submit listing for review"}
+      </button>
+    </form>
+  );
+}

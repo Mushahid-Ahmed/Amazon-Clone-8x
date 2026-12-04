@@ -1,96 +1,78 @@
-# TechDrop — storefront + backend
+# TechDrop
 
-A tech-only marketplace: Next.js 15 (App Router) + React 19 + Tailwind CSS v4
-on the frontend, a Prisma-backed API with real persistence, database sessions
-and transactional checkout on the backend. The same codebase runs on SQLite
-locally and Vercel Postgres in production — the provider is swapped at build
-time by `scripts/prepare-db.mjs`, so nothing in the app knows which one it is
-talking to.
+TechDrop is a tech-only marketplace for Pakistan. The storefront displays only
+active seller-created listings. There is no demo catalog, seeded account,
+fabricated review, stock counter or sample supply; an empty marketplace is
+expected until sellers publish real devices.
 
-## Design
+## Stack
 
-TechDrop uses a light, high-contrast system defined once in `app/globals.css`
-with Tailwind v4's CSS-first `@theme`: white surfaces, `#E5E7EB` hairline
-borders, near-black pill CTAs, a single blue for links and secondary actions,
-and generous vertical rhythm. There is no dark mode, no gradient and no glow —
-every surface is a token, so a colour change is a one-line change.
+- Next.js App Router, TypeScript, React and Tailwind CSS
+- Supabase Auth, Postgres and Storage
+- PostgreSQL RLS and structured listing columns
+- Zod request-boundary validation
+- Playwright and axe end-to-end/accessibility checks
 
-```
-background · surface · surface-raised · border
-accent · accent-dark · accent-secondary · accent-hover
-text-primary · text-secondary · text-muted
-success · warning · danger
-```
+## Configure Supabase
 
-## Catalog
+1. Create a Supabase project and enable phone authentication/OTP and email
+   magic links in its Auth settings. Configure the relevant trusted SMS/email
+   providers and redirect URLs for the local and deployed origins.
+2. Apply `supabase/migrations/202612050001_marketplace.sql` to the project.
+   The migration creates the initial profile, seller and listing tables, RLS
+   policies, image bucket and phone-verification checks. Review the SQL and
+   back up any existing project before applying it.
+3. Copy `.env.example` to `.env.local` and set
+   `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` from the
+   Supabase project API settings. Never expose a service-role key to the
+   browser or commit credentials.
+4. Install dependencies and start the app:
 
-48 products across six tech departments — Audio, Monitors, Keyboards,
-Accessories, Storage, Wearables — with per-product price tiers, deal,
-best-seller and new-drop flags, and a deterministic placeholder image set.
+   ```sh
+   npm install
+   npm run dev
+   ```
 
-## Feature map
+Without these settings, browsing shows a clear marketplace setup state and
+publishing stays disabled. Supabase auth providers and production database
+access are required to exercise signup and real listing submissions.
 
-- **Catalog** — search, category/flag/price filters, five sort orders,
-  pagination, and product detail pages with image gallery, specs and reviews.
-- **Auth** — register/login/logout with bcrypt-hashed passwords and httpOnly
-  session cookies; no demo or shared account. Guests can browse and cart, but
-  every order, tracking, and account endpoint requires an authenticated
-  session, and a guest cart merges into the user's cart on login.
-- **Cart** — session- or user-scoped items, quantity caps, save-for-later,
-  stock guards, server-side merge on login.
-- **Checkout** — authentication required; server-computed totals (free
-  shipping at $25 or with Prime, 8.5% tax), saved addresses or inline address
-  entry, mock payment gateway (card ending 4242/5555 approves, 0000 declines
-  with 402, cash on delivery marks the payment pending), transactional stock
-  decrement with order/items/tracking events created atomically, user-scoped
-  order history (foreign order IDs return 404), cancel with restock.
-- **Reviews** — one review per user per product, rating/review-count
-  recompute from aggregates, helpful votes, four sort orders.
-- **Accounts** — address book with default-address semantics, Prime toggle,
-  order history synced across devices.
+## Marketplace behavior
 
-## Tech stack
+- Phone OTP is the publishing verification path. Email magic-link sign-in is
+  available as a fallback but does not authorize publishing.
+- Listings require structured device fields, a Pakistan city/area, PKR price,
+  condition, PTA status for phones, and 1–8 seller-uploaded images.
+- The server generates listing titles from brand/model/variant, stores only an
+  optional last-four IMEI suffix, and submits new listings in
+  `pending_review`. Seller notes are not used in search.
+- Listing images must be JPEG, PNG or WebP up to 5 MB each and use the public
+  `listing-images` bucket. Only owner-scoped uploads are allowed.
+- Search results and public details include only `active` listings. Moderation
+  activation and the broader trust/admin workflows are not implemented yet.
+- Browse search currently uses a limited title match. The normalized query
+  parser, model aliases, hard brand/model filters, trigram fallback, facets,
+  saved alerts and query analytics are Phase 2 work.
+- No escrow/card payment is integrated or promised. Buyers and sellers must
+  agree on a safe local transaction.
 
-| Layer      | Choice                                                        |
-| ---------- | ------------------------------------------------------------- |
-| Frontend   | Next.js 15 App Router, React 19, Tailwind CSS v4              |
-| API        | Route handlers, Zod validation, uniform JSON error envelope   |
-| ORM/DB     | Prisma 6 — SQLite locally, Vercel Postgres in production      |
-| Auth       | Custom DB sessions (sha256-hashed tokens), bcrypt, 7-day TTL  |
-| Testing    | API smoke suite (78 checks), Playwright e2e at 4 viewports, axe |
-| Deploy     | Vercel (`vercel-build` prepares the Postgres schema + seed)   |
+## Commands
 
-## Run locally
-
-```bash
-npm install
-npm run db:setup     # create + seed the SQLite database
-npm run dev          # http://localhost:3000
+```sh
+npm run lint
+npm run build
+npm run test:api
+npm run test:e2e
+npm run test:a11y
 ```
 
-Visitors browse and build a cart without an account. Checkout, order
-history, order tracking, and account pages require signing in — you'll be
-redirected to `/auth` and returned to where you were after logging in.
-Register your own account from the sign-in page; a guest cart merges into
-your account cart at login.
+The Vercel build runs `next build` only. It does not create schema, seed
+records, delete data, or mutate the production database. Apply reviewed SQL
+migrations explicitly and only after checking project ownership and backups.
 
-Other scripts:
+## Audit and logs
 
-```bash
-npm run test:api     # 78-check API smoke suite (idempotent)
-npm run test:e2e     # Playwright across 375/768/1024/1440 viewports
-npm run test:a11y    # accessibility subset (axe, zero serious violations)
-npm run build        # production build
-```
-
-## Environment
-
-Copy `.env.example` to `.env` for local development. Local development is
-zero-config — `DATABASE_URL="file:./dev.db"`. In production, Vercel Postgres
-exposes `POSTGRES_PRISMA_URL` automatically; the server prefers any
-`postgres://`/`postgresql://` URL it finds.
-
-## Agent logs
-
-`.agent-logs/` contains the session-by-session agent transcript for this
-build (per the assignment, it ships with the repo — it is not gitignored).
+`AUDIT.md` records the repository and deployed homepage audit, with unknown
+production facts called out. `PLAN.md` describes the target schema, phases,
+search requirements and launch gates. `.agent-logs/` and its capture hooks are
+preserved.
