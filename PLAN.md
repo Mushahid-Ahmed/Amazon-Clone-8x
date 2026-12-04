@@ -127,16 +127,25 @@ context can be tested here.
 ## Phase 3 — trust and safety
 
 1. Add moderation queue, seller verification, reporting, audited admin
-   actions and least-privilege server-only admin credentials.
+   actions and least-privilege server-side authorization.
 2. Add suspension/ban enforcement, participant-only chat, contact sharing
-   protections, expiry lifecycle and shared/distributed rate limiting.
-3. Add privacy-reviewed event/audit retention and protected zero-result
-   dashboards.
+   protections, expiry lifecycle and rate limits.
+3. Add listing lifecycle events, moderation history and protected
+   zero-result dashboards.
 4. Test report-to-moderation, ban enforcement, RLS, private-data isolation,
    contact/message rate limits, expiry idempotency and audit completeness.
 
 Acceptance evidence: report/ban actions are reproducible and audited;
 unauthorized users cannot access private listings, messages or reports.
+
+Implementation checkpoint: the third migration and application surfaces for
+listing review, seller moderation, reports, contact, private conversations,
+message composition and zero-result analytics are implemented. The migration
+has not been applied to a Supabase project, so database permissions, RLS,
+admin actions, chat filters, expiry and lifecycle triggers remain unverified.
+Lint and TypeScript checks pass. Playwright API coverage is added, but local
+browser execution is blocked because Windows Application Control denies the
+Tailwind native module. Production acceptance tests remain outstanding.
 
 ## Phase 4 — launch hardening and release
 

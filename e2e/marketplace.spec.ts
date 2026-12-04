@@ -55,6 +55,25 @@ test("marketplace API never seeds demo supply", async ({ request }) => {
   }
 });
 
+test("marketplace API trust and messaging routes require configuration or authentication", async ({ request }) => {
+  const listingId = "00000000-0000-4000-8000-000000000001";
+  const conversationId = "00000000-0000-4000-8000-000000000002";
+  const responses = [
+    await request.get("/api/conversations"),
+    await request.get(`/api/conversations/${conversationId}/messages`),
+    await request.post("/api/reports", { data: { listing_id: listingId, reason: "other", details: "" } }),
+    await request.post("/api/conversations", { data: { listing_id: listingId } }),
+    await request.post(`/api/conversations/${conversationId}/messages`, { data: { body: "Is this listing available?" } }),
+    await request.post("/api/admin/actions", { data: { action: "approve_listing", target_id: listingId, reason: "Automated access-control check." } }),
+  ];
+
+  for (const response of responses) {
+    expect([401, 503]).toContain(response.status());
+    const body = await response.json() as { error?: { code?: string } };
+    expect(["UNAUTHENTICATED", "MARKETPLACE_NOT_CONFIGURED"]).toContain(body.error?.code);
+  }
+});
+
 test("accessibility: empty marketplace homepage has no serious violations", async ({ page }) => {
   await page.goto("/");
   const results = await new AxeBuilder({ page }).analyze();

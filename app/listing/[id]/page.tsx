@@ -4,6 +4,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { formatPkr, getListingImageUrl } from "../../../lib/marketplace";
 import { getActiveListing } from "../../../lib/marketplace-server";
+import ContactSellerButton from "../../../components/marketplace/ContactSellerButton";
+import ReportListingButton from "../../../components/marketplace/ReportListingButton";
 
 type Props = { params: Promise<{ id: string }> };
 
@@ -44,6 +46,10 @@ export default async function ListingPage({ params }: Props) {
           <p className="mt-6 text-sm text-text-secondary">
             This listing was submitted by a seller on TechDrop. Verify the device and agree on a safe local transaction before payment.
           </p>
+          <ContactSellerButton listingId={listing.id} />
+          <div className="mt-6 border-t border-border pt-5">
+            <ReportListingButton listingId={listing.id} />
+          </div>
         </div>
       </div>
     </article>

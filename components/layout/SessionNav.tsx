@@ -6,17 +6,30 @@ import { createSupabaseBrowserClient } from "../../lib/supabase/browser";
 
 export default function SessionNav() {
   const [signedIn, setSignedIn] = useState(false);
+  const [isAdmin, setIsAdmin] = useState(false);
   const [error, setError] = useState("");
 
   useEffect(() => {
-    const supabase = createSupabaseBrowserClient();
-    if (!supabase) return;
-    supabase.auth.getSession().then(({ data, error: sessionError }) => {
+    const client = createSupabaseBrowserClient();
+    if (!client) return;
+    async function checkAdminAccess() {
+      const adminClient = createSupabaseBrowserClient();
+      if (!adminClient) return;
+      const { data, error: adminError } = await adminClient.rpc("is_marketplace_admin");
+      if (adminError) setError(adminError.message);
+      else setIsAdmin(data === true);
+    }
+    client.auth.getSession().then(({ data, error: sessionError }) => {
       if (sessionError) setError(sessionError.message);
-      else setSignedIn(Boolean(data.session));
+      else {
+        setSignedIn(Boolean(data.session));
+        if (data.session) void checkAdminAccess();
+      }
     });
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+    const { data: { subscription } } = client.auth.onAuthStateChange((_event, session) => {
       setSignedIn(Boolean(session));
+      setIsAdmin(false);
+      if (session) void Promise.resolve().then(checkAdminAccess);
     });
     return () => subscription.unsubscribe();
   }, []);
@@ -39,6 +52,8 @@ export default function SessionNav() {
     <div className="flex items-center gap-4 text-sm">
       {signedIn ? (
         <>
+          {isAdmin && <Link href="/admin" className="text-text-secondary hover:text-text-primary">Admin</Link>}
+          <Link href="/messages" className="text-text-secondary hover:text-text-primary">Messages</Link>
           <Link href="/seller/listings" className="text-text-secondary hover:text-text-primary">My listings</Link>
           <button type="button" onClick={signOut} className="text-text-secondary hover:text-text-primary">Sign out</button>
         </>
