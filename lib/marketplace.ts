@@ -85,11 +85,7 @@ export interface Listing extends ListingSummary {
 }
 
 export function formatPkr(amount: number): string {
-  return new Intl.NumberFormat("en-PK", {
-    style: "currency",
-    currency: "PKR",
-    maximumFractionDigits: 0,
-  }).format(amount);
+  return `PKR ${new Intl.NumberFormat("en-PK", { maximumFractionDigits: 0 }).format(amount)}`;
 }
 
 export function getListingImageUrl(path: string): string {

@@ -450,7 +450,7 @@ test("local browser journey publishes, discovers, messages, reports and moderate
     await motorolaCard.getByRole("link").click();
     await check(buyer.page).toHaveURL(new RegExp(`/listing/${motorolaListing.id}$`));
     await check(buyer.page.getByRole("heading", { name: motorolaTitle })).toBeVisible();
-    await check(buyer.page.getByText("PKR 315,000")).toBeVisible();
+    await check(buyer.page.getByText("PKR 315,000")).toBeVisible();
     await check(buyer.page.getByText("Phase 7 QA fixture, Karachi", { exact: true })).toBeVisible();
     const listingImage = buyer.page.locator(`img[alt="${motorolaTitle}, photo 1"]`);
     await check(listingImage).toBeVisible();
