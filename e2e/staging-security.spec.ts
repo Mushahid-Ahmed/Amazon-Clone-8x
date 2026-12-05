@@ -30,9 +30,12 @@ function validateLocalDatabaseUrl(databaseUrl: string | undefined): string {
   return databaseUrl;
 }
 
-function runLocalSql(databaseUrl: string, sql: string): void {
+function runLocalSql(databaseUrl: string, sql: string): string {
   if (!isLocalTarget) throw new Error("Direct SQL is restricted to the local E2E target.");
-  execFileSync("psql", [databaseUrl, "-v", "ON_ERROR_STOP=1", "-c", sql], { stdio: "pipe" });
+  return execFileSync("psql", [databaseUrl, "-v", "ON_ERROR_STOP=1", "-c", sql], {
+    encoding: "utf8",
+    stdio: "pipe",
+  }).trim();
 }
 
 function sqlLiteral(value: string): string {
@@ -685,10 +688,17 @@ test("staging proves listing, search, RLS, messaging, reporting and moderation p
         if (messages.error) cleanupFailures.push(`message fixture verification failed: ${messages.error.message}`);
         else if ((messages.count ?? 0) > 0) cleanupFailures.push("message fixture rows remain after local test teardown");
       }
-      for (const userId of localUserIds) {
-        const { data, error } = await service.auth.admin.getUserById(userId);
-        if (error) cleanupFailures.push(`local E2E user verification failed: ${error.message}`);
-        else if (data.user) cleanupFailures.push("local E2E auth users remain after teardown");
+      const localUserArray = localUserIds.length
+        ? `array[${localUserIds.map(sqlLiteral).join(", ")}]::uuid[]`
+        : "array[]::uuid[]";
+      try {
+        const remainingAuthUsers = runLocalSql(
+          testDatabaseUrl,
+          `select count(*) from auth.users where id = any(${localUserArray});`,
+        );
+        if (remainingAuthUsers !== "0") cleanupFailures.push("local E2E auth users remain after teardown");
+      } catch {
+        cleanupFailures.push("local E2E auth user verification failed");
       }
     }
     if (cleanupFailures.length) throw new Error(`Staging fixture cleanup failed: ${cleanupFailures.join("; ")}`);
