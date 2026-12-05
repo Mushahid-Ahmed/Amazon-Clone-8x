@@ -11,7 +11,7 @@ import sharp from "sharp";
 const isLocalTarget = process.env.TEST_TARGET === "local";
 const localSupabaseUrl = "http://127.0.0.1:54321";
 const localAppUrl = "http://127.0.0.1:3000";
-const localInboxUrl = "http://127.0.0.1:54324";
+const localMailpitUrl = "http://127.0.0.1:54324";
 
 test.skip(!isLocalTarget, "The browser journey requires the isolated local Supabase target.");
 
@@ -172,20 +172,25 @@ test("local browser journey publishes, discovers, messages, reports and moderate
         options: { emailRedirectTo: redirectTo, shouldCreateUser: false },
       });
       if (otpError) throw new Error(`Could not start the local ${role} email sign-in.`);
-      const mailboxUrl = new URL(`/api/v1/mailbox/${encodeURIComponent(email.split("@")[0])}`, localInboxUrl);
       let messageId = "";
       await expect.poll(async () => {
-        const mailboxResponse = await fetch(mailboxUrl);
-        if (!mailboxResponse.ok) return "";
-        const messages = await mailboxResponse.json() as Array<{ id: string }>;
-        messageId = messages[0]?.id ?? "";
+        const messagesResponse = await fetch(new URL("/api/v1/messages", localMailpitUrl));
+        if (!messagesResponse.ok) return "";
+        const result = await messagesResponse.json() as { messages?: Array<Record<string, unknown>> };
+        const message = result.messages?.find((item) => {
+          const recipients = (item.To ?? item.to) as Array<Record<string, unknown>> | undefined;
+          return recipients?.some((recipient) =>
+            String(recipient.Address ?? recipient.address ?? "").toLowerCase() === email.toLowerCase());
+        });
+        messageId = String(message?.ID ?? message?.id ?? "");
         return messageId;
-      }, { timeout: 15_000, message: "The local Supabase email link should arrive in Inbucket." }).not.toBe("");
+      }, { timeout: 15_000, message: "The local Supabase email link should arrive in Mailpit." }).not.toBe("");
 
-      const messageResponse = await fetch(new URL(`${mailboxUrl.pathname}/${encodeURIComponent(messageId)}`, localInboxUrl));
+      const messageResponse = await fetch(new URL(`/api/v1/message/${encodeURIComponent(messageId)}`, localMailpitUrl));
       if (!messageResponse.ok) throw new Error("Could not open the local Supabase email message.");
-      const message = await messageResponse.json() as { text?: string; html?: string };
-      const emailBody = `${message.text ?? ""}\n${message.html ?? ""}`.replace(/&amp;/g, "&");
+      const message = await messageResponse.json() as Record<string, unknown>;
+      const emailBody = `${String(message.Text ?? message.text ?? "")}\n${String(message.HTML ?? message.html ?? "")}`
+        .replace(/&amp;/g, "&");
       const actionLinkText = emailBody.match(/https?:\/\/127\.0\.0\.1:54321\/auth\/v1\/verify\?[^\s"'<>]+/)?.[0];
       if (!actionLinkText) throw new Error("The local Supabase email did not contain its verification link.");
       const actionLink = new URL(actionLinkText);
