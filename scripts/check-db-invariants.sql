@@ -60,7 +60,7 @@ BEGIN
       'admin_users', 'reports', 'moderation_actions', 'listing_events',
       'conversations', 'messages', 'listing_image_fingerprints'
     )
-    AND regexp_replace(lower(coalesce(p.qual, '')), '[[:space:]()]', '', 'g') = 'true';
+    AND regexp_replace(lower(coalesce(p.polqual::text, '')), '[[:space:]()]', '', 'g') = 'true';
   IF violations IS NOT NULL THEN
     RAISE EXCEPTION 'Private-table policies with USING (true): %', violations;
   END IF;
