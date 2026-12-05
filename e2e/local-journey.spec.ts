@@ -123,8 +123,12 @@ test("local browser journey publishes, discovers, messages, reports and moderate
   const createPersona = async (role: "seller" | "buyer" | "admin" | "outsider"): Promise<Persona> => {
     const email = `e2e-journey-${role}-${randomUUID()}@example.test`;
     const password = `${randomUUID()}Aa1!`;
-    const phoneSuffix = (Number.parseInt(randomUUID().slice(0, 8), 16) % 10_000_000)
-      .toString().padStart(7, "0");
+    const phoneSuffix = {
+      seller: "0000001",
+      buyer: "0000002",
+      admin: "0000003",
+      outsider: "0000004",
+    }[role];
     const phone = `+92300${phoneSuffix}`;
     const { data, error } = await service.auth.admin.createUser({
       email,
@@ -143,7 +147,9 @@ test("local browser journey publishes, discovers, messages, reports and moderate
         phone_verified_at: new Date().toISOString(),
       })
       .eq("id", data.user.id);
-    if (profileError) throw new Error(`Could not prepare the local ${role} journey profile.`);
+    if (profileError) {
+      throw new Error(`Could not prepare the local ${role} journey profile: ${profileError.message}`);
+    }
     if (role === "admin") {
       const { error: adminError } = await service.from("admin_users").insert({ user_id: data.user.id });
       if (adminError) throw new Error("Could not grant the local journey administrator fixture.");
