@@ -536,6 +536,11 @@ test("local browser journey publishes, discovers, messages, reports and moderate
       : { data: [], error: null };
     if (reportsError) cleanupFailures.push(`report cleanup discovery failed: ${reportsError.message}`);
     const allReportIds = [...new Set([...reportIds, ...(reports ?? []).map(({ id }) => id)])];
+    const ids = sqlUuidArray(userIds);
+    const listings = sqlUuidArray(listingIds);
+    const chats = sqlUuidArray(allConversationIds);
+    const reportArray = sqlUuidArray(allReportIds);
+    const paths = sqlTextArray(uniqueObjects.map(({ path }) => path));
 
     const removeRows = async (label: string, operation: PromiseLike<{ error: { message: string } | null }>) => {
       try {
@@ -545,6 +550,19 @@ test("local browser journey publishes, discovers, messages, reports and moderate
         cleanupFailures.push(`${label}: ${error instanceof Error ? error.message : "unknown failure"}`);
       }
     };
+    try {
+      runLocalSql(databaseUrl, `
+        delete from public.moderation_actions
+        where actor_id = any(${ids})
+          or target_id = any(${listings})
+          or target_id = any(${ids})
+          or target_id = any(${reportArray});
+        delete from public.listing_image_fingerprints
+        where owner_id = any(${ids}) or storage_path = any(${paths});
+      `);
+    } catch (error) {
+      cleanupFailures.push(`restricted fixture rows: ${error instanceof Error ? error.message : "unknown failure"}`);
+    }
     if (allConversationIds.length) {
       await removeRows("messages", service.from("messages").delete().in("conversation_id", allConversationIds));
       await removeRows("conversations", service.from("conversations").delete().in("id", allConversationIds));
@@ -558,9 +576,7 @@ test("local browser journey publishes, discovers, messages, reports and moderate
       await removeRows("listings", service.from("listings").delete().in("id", listingIds));
     }
     if (userIds.length) {
-      await removeRows("moderation actions", service.from("moderation_actions").delete().in("actor_id", userIds));
       await removeRows("admin grants", service.from("admin_users").delete().in("user_id", userIds));
-      await removeRows("image fingerprints", service.from("listing_image_fingerprints").delete().in("owner_id", userIds));
     }
     for (const bucket of ["listing-uploads", "listing-images"] as const) {
       const paths = [...new Set(uniqueObjects.filter((object) => object.bucket === bucket).map(({ path }) => path))];
@@ -576,11 +592,6 @@ test("local browser journey publishes, discovers, messages, reports and moderate
     for (const context of contexts) await context.close();
     await rm(tempDirectory, { recursive: true, force: true });
 
-    const ids = sqlUuidArray(userIds);
-    const listings = sqlUuidArray(listingIds);
-    const chats = sqlUuidArray(allConversationIds);
-    const reportArray = sqlUuidArray(allReportIds);
-    const paths = sqlTextArray(uniqueObjects.map(({ path }) => path));
     try {
       const residue = runLocalSql(databaseUrl, `
         select 'auth.users', count(*) from auth.users where id = any(${ids})
