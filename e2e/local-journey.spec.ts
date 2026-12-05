@@ -95,9 +95,10 @@ test("local browser journey publishes, discovers, messages, reports and moderate
   }
 
   const databaseUrl = validateLocalDatabaseUrl(process.env.TEST_DATABASE_URL);
+  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY!;
   const service = createClient(
     localSupabaseUrl,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!,
+    serviceRoleKey,
     { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } },
   );
   const userIds: string[] = [];
@@ -221,7 +222,10 @@ test("local browser journey publishes, discovers, messages, reports and moderate
       if (linkError || !linkData.properties.email_otp) {
         throw new Error(`Could not generate the local ${role} one-time sign-in prerequisite.`);
       }
-      const { data: verification, error: verificationError } = await service.auth.verifyOtp({
+      const verificationClient = createClient(localSupabaseUrl, serviceRoleKey, {
+        auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+      });
+      const { data: verification, error: verificationError } = await verificationClient.auth.verifyOtp({
         email,
         token: linkData.properties.email_otp,
         type: "magiclink",
