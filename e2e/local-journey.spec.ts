@@ -246,9 +246,9 @@ test("local browser journey publishes, discovers, messages, reports and moderate
     check(session.signed_in).toBe(true);
     check(session.is_admin).toBe(role === "admin");
 
-    const authCookies = (await context.cookies(localAppUrl)).filter(({ name }) => name.includes("auth-token"));
-    check(authCookies.length).toBeGreaterThan(0);
-    check(authCookies.every(({ httpOnly }) => httpOnly)).toBe(true);
+    const sessionCookies = (await context.cookies(localAppUrl)).filter(({ name }) => name.includes("auth-token"));
+    check(sessionCookies.length).toBeGreaterThan(0);
+    check(sessionCookies.every(({ httpOnly }) => httpOnly)).toBe(true);
     const browserStorage = await page.evaluate(() => JSON.stringify({
       local: Object.fromEntries(Array.from({ length: localStorage.length }, (_, index) => {
         const key = localStorage.key(index) ?? "";
