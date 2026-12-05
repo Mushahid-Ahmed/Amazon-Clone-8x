@@ -7,8 +7,14 @@ if (supabaseOrigin && !["http:", "https:"].includes(supabaseOrigin.protocol)) {
   throw new Error("NEXT_PUBLIC_SUPABASE_URL must use HTTP or HTTPS.");
 }
 
+const isLocalSupabaseTest = process.env.TEST_TARGET === "local"
+  && supabaseOrigin?.protocol === "http:"
+  && ["127.0.0.1", "localhost"].includes(supabaseOrigin.hostname)
+  && supabaseOrigin.port === "54321";
+
 const config: NextConfig = {
   images: {
+    dangerouslyAllowLocalIP: isLocalSupabaseTest,
     remotePatterns: supabaseOrigin
       ? [{
           protocol: supabaseOrigin.protocol === "https:" ? "https" : "http",
