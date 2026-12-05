@@ -408,6 +408,12 @@ test("staging proves listing, search, RLS, messaging, reporting and moderation p
         cleanupImages,
         false,
       );
+      const recentQuarantine = await uploadImage(
+        seller.context,
+        { r: 35, g: 145, b: 90 },
+        cleanupImages,
+        false,
+      );
       const recentOrphan = await uploadImage(seller.context, { r: 145, g: 90, b: 35 }, cleanupImages);
       runLocalSql(testDatabaseUrl, `
         update storage.objects
@@ -430,9 +436,8 @@ test("staging proves listing, search, RLS, messaging, reporting and moderation p
       expect(reapData.processedDeleted).toBeGreaterThanOrEqual(1);
       expect(reapData.fingerprintRowsDeleted).toBeGreaterThanOrEqual(1);
       expect((await service.storage.from("listing-uploads").download(oldQuarantine.stagedPath)).error).toBeTruthy();
-      expect((await service.storage.from("listing-uploads").download(oldOrphan.stagedPath)).error).toBeTruthy();
       expect((await service.storage.from("listing-images").download(oldOrphan.path)).error).toBeTruthy();
-      expect((await service.storage.from("listing-uploads").download(recentOrphan.stagedPath)).error).toBeNull();
+      expect((await service.storage.from("listing-uploads").download(recentQuarantine.stagedPath)).error).toBeNull();
       expect((await service.storage.from("listing-images").download(recentOrphan.path)).error).toBeNull();
       const { data: retainedFingerprint, error: retainedFingerprintError } = await service
         .from("listing_image_fingerprints").select("id").eq("storage_path", recentOrphan.path).single();
