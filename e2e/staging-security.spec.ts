@@ -295,7 +295,7 @@ test("staging proves listing, search, RLS, messaging, reporting and moderation p
     const captchaRequired = await buyer.context.post("/api/auth/otp/send", {
       data: { phone: buyer.user.phone, display_name: "Staging Buyer" },
     });
-    expect(captchaRequired.status()).toBe(503);
+    expect(captchaRequired.status(), await captchaRequired.text()).toBe(503);
     const clientRedirectRejected = await buyer.context.post("/api/auth/email/send", {
       data: { email: buyer.user.email, redirect_to: "https://attacker.example/auth/callback" },
     });
