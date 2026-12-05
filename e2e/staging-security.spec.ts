@@ -32,7 +32,7 @@ function validateLocalDatabaseUrl(databaseUrl: string | undefined): string {
 
 function runLocalSql(databaseUrl: string, sql: string): string {
   if (!isLocalTarget) throw new Error("Direct SQL is restricted to the local E2E target.");
-  return execFileSync("psql", [databaseUrl, "-v", "ON_ERROR_STOP=1", "-c", sql], {
+  return execFileSync("psql", [databaseUrl, "-At", "-v", "ON_ERROR_STOP=1", "-c", sql], {
     encoding: "utf8",
     stdio: "pipe",
   }).trim();
