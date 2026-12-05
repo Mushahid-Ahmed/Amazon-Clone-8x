@@ -132,17 +132,35 @@ jobs:
       - name: Build once for the production server
         run: npm run build
       - run: npx playwright install --with-deps chromium
-      - name: Run local production-mode marketplace suite with zero skips
+      - name: Run local marketplace API proof and browser journey with zero skips
         shell: bash
         run: |
           set -euo pipefail
-          if npm run test:marketplace-local 2>&1 | tee "$RUNNER_TEMP/phase6-evidence/marketplace-local.log"; then
-            if grep -Eiq '(^|[[:space:]])[1-9][0-9]* skipped([[:space:]]|$)' \
-              "$RUNNER_TEMP/phase6-evidence/marketplace-local.log"; then
-              echo "Local marketplace tests must not be skipped." >&2
-              exit 1
-            fi
+          log="$RUNNER_TEMP/phase6-evidence/marketplace-local.log"
+          if PLAYWRIGHT_HTML_OUTPUT_DIR="$RUNNER_TEMP/phase6-evidence/playwright-report-api" \
+            npm run test:marketplace-local -- --reporter=list,html 2>&1 | tee "$log"; then
+            :
           else
+            exit 1
+          fi
+          if PLAYWRIGHT_HTML_OUTPUT_DIR="$RUNNER_TEMP/phase6-evidence/playwright-report-journey" \
+            npm run test:journey-local -- --reporter=list,html 2>&1 | tee -a "$log"; then
+            :
+          else
+            exit 1
+          fi
+          read -r collected passed failed skipped < <(
+            awk '
+              /^Running [0-9]+ tests? using/ { collected += $2 }
+              /^[[:space:]]*[0-9]+ passed/ { passed += $1 }
+              /^[[:space:]]*[0-9]+ failed/ { failed += $1 }
+              /^[[:space:]]*[0-9]+ skipped/ { skipped += $1 }
+              END { printf "%d %d %d %d\n", collected, passed, failed, skipped }
+            ' "$log"
+          )
+          echo "Local marketplace totals: $passed passed / $collected collected; $failed failed; $skipped skipped"
+          if (( collected < 2 || passed != collected || failed != 0 || skipped != 0 )); then
+            echo "Both local marketplace specs must pass with zero failures and zero skips." >&2
             exit 1
           fi
       - uses: actions/upload-artifact@v4
@@ -150,5 +168,15 @@ jobs:
         with:
           name: phase6-marketplace-local-evidence
           path: ${{ runner.temp }}/phase6-evidence/
+          if-no-files-found: warn
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: phase7-playwright-report-and-traces
+          path: |
+            ${{ runner.temp }}/phase6-evidence/playwright-report-api/
+            ${{ runner.temp }}/phase6-evidence/playwright-report-journey/
+            test-results/
           if-no-files-found: warn
           retention-days: 30

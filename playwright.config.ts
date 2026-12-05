@@ -21,7 +21,16 @@ const isLive = !localTarget && (Boolean(process.env.BASE_URL)
   || process.argv.some((argument) => argument.includes("staging-security.spec.ts")));
 const parserOnly = process.argv.some((argument) => argument.includes("search-parser.spec.ts"));
 const projects = localTarget
-  ? [{ name: "local", use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } } }]
+  ? [{
+    name: "local",
+    retries: 0,
+    use: {
+      ...devices["Desktop Chrome"],
+      viewport: { width: 1440, height: 900 },
+      trace: "retain-on-failure" as const,
+      screenshot: "only-on-failure" as const,
+    },
+  }]
   : [
     { name: "mobile", use: { ...devices["Desktop Chrome"], viewport: { width: 375, height: 812 } } },
     { name: "tablet", use: { ...devices["Desktop Chrome"], viewport: { width: 768, height: 1024 } } },

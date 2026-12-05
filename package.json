@@ -13,6 +13,7 @@
     "test:a11y": "playwright test --grep accessibility",
     "test:staging-security": "playwright test e2e/staging-security.spec.ts",
     "test:marketplace-local": "playwright test e2e/staging-security.spec.ts --reporter=list",
+    "test:journey-local": "playwright test e2e/local-journey.spec.ts --reporter=list",
     "test:unit": "tsx --test tests/*.test.ts",
     "security:client-bundle": "node scripts/check-client-secrets.mjs"
   },

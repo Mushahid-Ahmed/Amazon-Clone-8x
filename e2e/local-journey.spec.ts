@@ -1,0 +1,537 @@
+import { randomUUID } from "node:crypto";
+import { execFileSync } from "node:child_process";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createClient } from "@supabase/supabase-js";
+import { expect, test, type BrowserContext, type Page } from "@playwright/test";
+import sharp from "sharp";
+
+const isLocalTarget = process.env.TEST_TARGET === "local";
+const localSupabaseUrl = "http://127.0.0.1:54321";
+const localAppUrl = "http://127.0.0.1:3000";
+
+test.skip(!isLocalTarget, "The browser journey requires the isolated local Supabase target.");
+
+type Persona = {
+  id: string;
+  email: string;
+  page: Page;
+};
+
+type StorageObject = {
+  bucket: "listing-uploads" | "listing-images";
+  path: string;
+};
+
+function validateLocalDatabaseUrl(databaseUrl: string | undefined): string {
+  if (!databaseUrl) throw new Error("Local journey requires TEST_DATABASE_URL.");
+  const parsed = new URL(databaseUrl);
+  if (!["postgres:", "postgresql:"].includes(parsed.protocol)
+    || parsed.hostname !== "127.0.0.1"
+    || parsed.port !== "54322"
+    || parsed.pathname !== "/postgres"
+    || parsed.search
+    || parsed.hash) {
+    throw new Error("Local journey SQL operations only permit the local Supabase postgres database.");
+  }
+  return databaseUrl;
+}
+
+function runLocalSql(databaseUrl: string, sql: string): string {
+  if (!isLocalTarget) throw new Error("Direct SQL is restricted to the local journey target.");
+  return execFileSync("psql", [databaseUrl, "-X", "-q", "-A", "-t", "-F", "\t", "-v", "ON_ERROR_STOP=1", "-c", sql], {
+    encoding: "utf8",
+    stdio: "pipe",
+  }).trim();
+}
+
+function sqlLiteral(value: string): string {
+  return `'${value.replace(/'/g, "''")}'`;
+}
+
+function sqlUuidArray(values: string[]): string {
+  for (const value of values) {
+    if (!/^[0-9a-f-]{36}$/i.test(value)) throw new Error("Journey cleanup received an invalid fixture UUID.");
+  }
+  return values.length ? `ARRAY[${values.map(sqlLiteral).join(",")}]::uuid[]` : "ARRAY[]::uuid[]";
+}
+
+function sqlTextArray(values: string[]): string {
+  return values.length ? `ARRAY[${values.map(sqlLiteral).join(",")}]::text[]` : "ARRAY[]::text[]";
+}
+
+async function createFixtureImage(directory: string, name: string, background: string, shape: string): Promise<string> {
+  const filePath = join(directory, `${name}.jpg`);
+  const drawing = Buffer.from(
+    `<svg width="320" height="240" xmlns="http://www.w3.org/2000/svg"><rect x="28" y="24" width="118" height="176" rx="18" fill="${shape}"/><circle cx="224" cy="82" r="44" fill="#ffffff"/><path d="M172 190 L236 126 L292 190 Z" fill="${shape}"/></svg>`,
+  );
+  await sharp({
+    create: { width: 320, height: 240, channels: 3, background },
+  }).composite([{ input: drawing }]).jpeg({ quality: 90 }).toFile(filePath);
+  return filePath;
+}
+
+if (isLocalTarget) {
+test("local browser journey publishes, discovers, messages, reports and moderates a listing", async ({ browser }) => {
+  const requiredVariables = [
+    "NEXT_PUBLIC_SUPABASE_URL",
+    "NEXT_PUBLIC_SUPABASE_ANON_KEY",
+    "SUPABASE_SERVICE_ROLE_KEY",
+    "TEST_DATABASE_URL",
+  ] as const;
+  const missingVariables = requiredVariables.filter((name) => !process.env[name]);
+  if (missingVariables.length) {
+    throw new Error(`Local journey prerequisites are missing: ${missingVariables.join(", ")}.`);
+  }
+  if (process.env.LOCAL_SUPABASE_URL !== localSupabaseUrl
+    || process.env.NEXT_PUBLIC_SUPABASE_URL !== localSupabaseUrl
+    || process.env.NEXT_PUBLIC_SITE_URL !== localAppUrl
+    || process.env.STAGING_BASE_URL
+    || process.env.BASE_URL) {
+    throw new Error("Local journey only permits the exact 127.0.0.1 app and Supabase URLs.");
+  }
+
+  const databaseUrl = validateLocalDatabaseUrl(process.env.TEST_DATABASE_URL);
+  const service = createClient(
+    localSupabaseUrl,
+    process.env.SUPABASE_SERVICE_ROLE_KEY!,
+    { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } },
+  );
+  const userIds: string[] = [];
+  const personas: Persona[] = [];
+  const contexts: BrowserContext[] = [];
+  const storageObjects: StorageObject[] = [];
+  const fixtureListingIds: string[] = [];
+  const conversationIds: string[] = [];
+  const reportIds: string[] = [];
+  const cleanupFailures: string[] = [];
+  const tempDirectory = await mkdtemp(join(tmpdir(), "techdrop-local-journey-"));
+  const sellerNotes = `Phase 7 browser journey ${randomUUID()}`;
+  const samsungNotes = `Phase 7 cross-brand fixture ${randomUUID()}`;
+  const reportDetails = `Phase 7 UI report ${randomUUID()}`;
+  const buyerMessage = `Is this Motorola device available? ${randomUUID()}`;
+  const sellerReply = `Yes, it is available for inspection. ${randomUUID()}`;
+  let assertionCount = 0;
+  const check = <T,>(actual: T) => {
+    assertionCount += 1;
+    return expect(actual);
+  };
+
+  const createPersona = async (role: "seller" | "buyer" | "admin" | "outsider"): Promise<Persona> => {
+    const email = `e2e-journey-${role}-${randomUUID()}@example.test`;
+    const password = `${randomUUID()}Aa1!`;
+    const phoneSuffix = (Number.parseInt(randomUUID().slice(0, 8), 16) % 10_000_000)
+      .toString().padStart(7, "0");
+    const phone = `+92300${phoneSuffix}`;
+    const { data, error } = await service.auth.admin.createUser({
+      email,
+      password,
+      email_confirm: true,
+      phone,
+      phone_confirm: true,
+      user_metadata: { display_name: `Journey ${role}` },
+    });
+    if (error || !data.user) throw new Error(`Could not create the local ${role} journey account.`);
+    userIds.push(data.user.id);
+
+    const { error: profileError } = await service.from("profiles")
+      .update({
+        display_name: `Journey ${role}`,
+        phone_verified_at: new Date().toISOString(),
+      })
+      .eq("id", data.user.id);
+    if (profileError) throw new Error(`Could not prepare the local ${role} journey profile.`);
+    if (role === "admin") {
+      const { error: adminError } = await service.from("admin_users").insert({ user_id: data.user.id });
+      if (adminError) throw new Error("Could not grant the local journey administrator fixture.");
+    }
+
+    const context = await browser.newContext();
+    contexts.push(context);
+    const page = await context.newPage();
+    const persona = { id: data.user.id, email, page };
+    personas.push(persona);
+    const redirectTo = new URL("/auth/callback?next=/sell", localAppUrl).toString();
+    const { data: linkData, error: linkError } = await service.auth.admin.generateLink({
+      type: "magiclink",
+      email,
+      options: { redirectTo },
+    });
+    if (linkError || !linkData.properties.action_link) {
+      throw new Error(`Could not generate the local ${role} magic-link prerequisite.`);
+    }
+    await page.goto(linkData.properties.action_link, { waitUntil: "domcontentloaded" });
+    check(new URL(page.url()).origin).toBe(localAppUrl);
+
+    const sessionResponse = await page.request.get("/api/auth/session");
+    check(sessionResponse.status()).toBe(200);
+    const session = await sessionResponse.json() as { signed_in: boolean; is_admin: boolean };
+    check(session.signed_in).toBe(true);
+    check(session.is_admin).toBe(role === "admin");
+
+    const authCookies = (await context.cookies(localAppUrl)).filter(({ name }) => name.includes("auth-token"));
+    check(authCookies.length).toBeGreaterThan(0);
+    check(authCookies.every(({ httpOnly }) => httpOnly)).toBe(true);
+    const browserStorage = await page.evaluate(() => JSON.stringify({
+      local: Object.fromEntries(Array.from({ length: localStorage.length }, (_, index) => {
+        const key = localStorage.key(index) ?? "";
+        return [key, localStorage.getItem(key)];
+      })),
+      session: Object.fromEntries(Array.from({ length: sessionStorage.length }, (_, index) => {
+        const key = sessionStorage.key(index) ?? "";
+        return [key, sessionStorage.getItem(key)];
+      })),
+    }));
+    check(browserStorage).not.toMatch(/access_token|refresh_token|sb-[^"]*auth-token/i);
+    return persona;
+  };
+
+  const listOwnListings = async (sellerId: string) => {
+    const { data, error } = await service.from("listings")
+      .select("id,seller_id,title,status,images,seller_notes")
+      .eq("seller_id", sellerId);
+    if (error) cleanupFailures.push(`listing discovery failed: ${error.message}`);
+    return data ?? [];
+  };
+
+  try {
+    const seller = await createPersona("seller");
+    const buyer = await createPersona("buyer");
+    const admin = await createPersona("admin");
+    const outsider = await createPersona("outsider");
+
+    const motorolaImage = await createFixtureImage(tempDirectory, "motorola", "#2f5e83", "#ed9b40");
+    const samsungImage = await createFixtureImage(tempDirectory, "samsung", "#476c54", "#d95763");
+    const motorolaTitle = "Motorola Edge 2022 8 GB RAM 128 GB";
+    const samsungTitle = "Samsung Galaxy S8 64 GB";
+
+    await seller.page.goto("/sell");
+    check(seller.page.getByText("Marketplace setup is incomplete")).toHaveCount(0);
+    await seller.page.getByLabel("Category").selectOption("Phones");
+    await seller.page.getByLabel("Device type").selectOption("Smartphone");
+    await seller.page.getByLabel("Brand").fill("Motorola");
+    await seller.page.getByLabel("Model").fill("Edge 2022");
+    await seller.page.getByLabel("Variant or specs").fill("8 GB RAM 128 GB");
+    await seller.page.getByLabel("Condition").selectOption("Good");
+    await seller.page.getByLabel("Price (PKR)").fill("315000");
+    await seller.page.getByLabel("City").selectOption("Karachi");
+    await seller.page.getByLabel("Area").fill("Phase 7 QA fixture");
+    await seller.page.getByLabel("PTA status").selectOption("Unknown");
+    await seller.page.getByLabel("Seller notes").fill(sellerNotes);
+    await seller.page.locator('input[type="file"]').setInputFiles(motorolaImage);
+    await seller.page.getByRole("button", { name: "Submit listing for review" }).click();
+    await check(seller.page).toHaveURL(/\/seller\/listings\?submitted=1$/);
+    await check(seller.page.getByText("Your listing was submitted successfully.")).toBeVisible();
+    await check(seller.page.getByRole("heading", { name: motorolaTitle })).toBeVisible();
+
+    const { data: sellerListings, error: sellerListingsError } = await service.from("listings")
+      .select("id,seller_id,title,status,images")
+      .eq("seller_id", seller.id)
+      .eq("seller_notes", sellerNotes);
+    if (sellerListingsError) throw new Error("Could not verify the seller-created listing in the local database.");
+    if (sellerListings?.length !== 1) throw new Error("Expected exactly one listing row for the browser-created seller note.");
+    const motorolaListing = sellerListings[0];
+    fixtureListingIds.push(motorolaListing.id);
+    const motorolaPaths = motorolaListing.images ?? [];
+    storageObjects.push(...motorolaPaths.map((path) => ({ bucket: "listing-images" as const, path })));
+    check(motorolaListing.seller_id).toBe(seller.id);
+    check(motorolaListing.title).toBe(motorolaTitle);
+    check(motorolaListing.status).toBe("pending_review");
+    check(motorolaPaths).toHaveLength(1);
+    check(motorolaPaths[0].startsWith(`${seller.id}/`)).toBe(true);
+
+    const sqlListing = runLocalSql(databaseUrl, `
+      select id::text, seller_id::text, title, status, array_to_string(images, ',')
+      from public.listings
+      where seller_id = ${sqlLiteral(seller.id)}
+        and seller_notes = ${sqlLiteral(sellerNotes)};
+    `);
+    const [sqlListingId, sqlSellerId, sqlTitle, sqlStatus, sqlImagePath] = sqlListing.split("\t");
+    check(sqlListingId).toBe(motorolaListing.id);
+    check(sqlSellerId).toBe(seller.id);
+    check(sqlTitle).toBe(motorolaTitle);
+    check(sqlStatus).toBe("pending_review");
+    check(sqlImagePath).toBe(motorolaPaths[0]);
+    const imageEvidence = runLocalSql(databaseUrl, `
+      select
+        (select count(*) from storage.objects
+          where bucket_id = 'listing-images' and name = ${sqlLiteral(motorolaPaths[0])}),
+        (select count(*) from public.listing_image_fingerprints
+          where owner_id = ${sqlLiteral(seller.id)}
+            and storage_path = ${sqlLiteral(motorolaPaths[0])}
+            and listing_id = ${sqlLiteral(motorolaListing.id)});
+    `);
+    check(imageEvidence).toBe("1\t1");
+
+    const samsungBytes = await readFile(samsungImage);
+    const signResponse = await seller.page.request.post("/api/uploads/sign", {
+      data: { content_type: "image/jpeg", size: samsungBytes.byteLength },
+    });
+    check(signResponse.status()).toBe(200);
+    const signed = await signResponse.json() as { path: string; upload_url: string };
+    storageObjects.push({ bucket: "listing-uploads", path: signed.path });
+    check(new URL(signed.upload_url).origin).toBe(localSupabaseUrl);
+    const transfer = await fetch(signed.upload_url, {
+      method: "PUT",
+      headers: { "Content-Type": "image/jpeg", "x-upsert": "false" },
+      body: samsungBytes,
+    });
+    check(transfer.ok).toBe(true);
+    const finalizeResponse = await seller.page.request.post("/api/uploads/finalize", {
+      data: { path: signed.path },
+    });
+    check(finalizeResponse.status()).toBe(200);
+    const finalized = await finalizeResponse.json() as { path: string };
+    storageObjects.push({ bucket: "listing-images", path: finalized.path });
+    const samsungCreate = await seller.page.request.post("/api/listings", {
+      data: {
+        brand: "Samsung",
+        model: "Galaxy S8",
+        category: "Phones",
+        subcategory: "Smartphone",
+        variant: "64 GB",
+        condition: "Good",
+        price_pkr: 28000,
+        city: "Karachi",
+        area: "Phase 7 QA fixture",
+        pta_status: "Unknown",
+        imei_last_four: "",
+        seller_notes: samsungNotes,
+        images: [finalized.path],
+      },
+    });
+    check(samsungCreate.status()).toBe(201);
+    const samsungResult = await samsungCreate.json() as { listing: { id: string; title: string } };
+    fixtureListingIds.push(samsungResult.listing.id);
+    check(samsungResult.listing.title).toBe(samsungTitle);
+    const { data: samsungRows, error: samsungRowsError } = await service.from("listings")
+      .select("id,seller_id,status,images")
+      .eq("id", samsungResult.listing.id)
+      .eq("seller_notes", samsungNotes);
+    if (samsungRowsError || samsungRows?.length !== 1) {
+      throw new Error("Could not verify the local Samsung cross-brand listing fixture.");
+    }
+    storageObjects.push(...(samsungRows[0].images ?? []).map((path) => ({ bucket: "listing-images" as const, path })));
+    check(samsungRows[0].seller_id).toBe(seller.id);
+    check(samsungRows[0].status).toBe("pending_review");
+
+    await admin.page.goto("/admin");
+    check(admin.page.getByRole("heading", { name: "Trust and safety" })).toBeVisible();
+    const approveListing = async (title: string, listingId: string) => {
+      const pendingCard = admin.page.locator("article").filter({ hasText: title });
+      await check(pendingCard).toHaveCount(1);
+      await pendingCard.getByLabel("Audit reason").fill(`Local UI approval ${randomUUID()}`);
+      await pendingCard.getByRole("button", { name: "Approve listing" }).click();
+      await check(pendingCard).toHaveCount(0);
+      const actionCount = runLocalSql(databaseUrl, `
+        select count(*) from public.moderation_actions
+        where actor_id = ${sqlLiteral(admin.id)}
+          and target_type = 'listing'
+          and target_id = ${sqlLiteral(listingId)}
+          and action = 'approve_listing';
+      `);
+      check(actionCount).toBe("1");
+    };
+    await approveListing(motorolaTitle, motorolaListing.id);
+    await approveListing(samsungTitle, samsungResult.listing.id);
+    const activeStatus = runLocalSql(databaseUrl, `
+      select count(*) from public.listings
+      where id = any(${sqlUuidArray([motorolaListing.id, samsungResult.listing.id])})
+        and status = 'active';
+    `);
+    check(activeStatus).toBe("2");
+
+    const publicContext = await browser.newContext();
+    contexts.push(publicContext);
+    const publicPage = await publicContext.newPage();
+    await publicPage.goto("/search?q=Samsung%20Galaxy%20S8");
+    const publicSamsungCard = publicPage.locator("article").filter({ hasText: samsungTitle });
+    await check(publicSamsungCard).toBeVisible();
+    await publicPage.goto("/search?q=Motorola%20Edge%202022");
+    await check(publicPage.locator("article").filter({ hasText: motorolaTitle })).toBeVisible();
+    await publicContext.close();
+
+    await buyer.page.goto("/search?q=Motorola%20Edge%202022");
+    const motorolaCard = buyer.page.locator("article").filter({ hasText: motorolaTitle });
+    await check(motorolaCard).toBeVisible();
+    await check(motorolaCard).toContainText("315,000");
+    await check(motorolaCard).toContainText("Karachi");
+    await check(buyer.page.locator("article").filter({ hasText: samsungTitle })).toHaveCount(0);
+    await motorolaCard.getByRole("link").click();
+    await check(buyer.page).toHaveURL(new RegExp(`/listing/${motorolaListing.id}$`));
+    await check(buyer.page.getByRole("heading", { name: motorolaTitle })).toBeVisible();
+    await check(buyer.page.getByText("PKR 315,000")).toBeVisible();
+    await check(buyer.page.getByText("Phase 7 QA fixture, Karachi", { exact: true })).toBeVisible();
+    const listingImage = buyer.page.locator(`img[alt="${motorolaTitle}, photo 1"]`);
+    await check(listingImage).toBeVisible();
+    const imageWidth = await listingImage.evaluate(async (image) => {
+      await (image as HTMLImageElement).decode();
+      return (image as HTMLImageElement).naturalWidth;
+    });
+    check(imageWidth).toBeGreaterThan(0);
+
+    await buyer.page.getByRole("button", { name: "Message seller" }).click();
+    await check(buyer.page).toHaveURL(/\/messages\/[0-9a-f-]{36}$/i);
+    const conversationPath = new URL(buyer.page.url()).pathname.split("/");
+    const conversationId = conversationPath[conversationPath.length - 1];
+    conversationIds.push(conversationId);
+    await buyer.page.getByLabel("Message", { exact: true }).fill(buyerMessage);
+    await buyer.page.getByRole("button", { name: "Send message" }).click();
+    await check(buyer.page.getByText(buyerMessage, { exact: true })).toBeVisible();
+
+    await buyer.page.goto("/messages");
+    const buyerConversation = buyer.page.getByRole("link", { name: new RegExp(motorolaTitle) });
+    await check(buyerConversation).toBeVisible();
+    await buyerConversation.click();
+    await check(buyer.page.getByText(buyerMessage, { exact: true })).toBeVisible();
+
+    await seller.page.goto("/messages");
+    const sellerConversation = seller.page.getByRole("link", { name: new RegExp(motorolaTitle) });
+    await check(sellerConversation).toBeVisible();
+    await sellerConversation.click();
+    await check(seller.page.getByText(buyerMessage, { exact: true })).toBeVisible();
+    await seller.page.getByLabel("Message", { exact: true }).fill(sellerReply);
+    await seller.page.getByRole("button", { name: "Send message" }).click();
+    await check(seller.page.getByText(sellerReply, { exact: true })).toBeVisible();
+
+    await buyer.page.goto(`/messages/${conversationId}`);
+    await check(buyer.page.getByText(sellerReply, { exact: true })).toBeVisible();
+    const outsiderResponse = await outsider.page.goto(`/messages/${conversationId}`);
+    check(outsiderResponse?.status()).toBe(404);
+    await check(outsider.page.getByText(buyerMessage, { exact: true })).toHaveCount(0);
+    await check(outsider.page.getByText(sellerReply, { exact: true })).toHaveCount(0);
+
+    const { data: conversationRows, error: conversationError } = await service.from("conversations")
+      .select("id")
+      .eq("id", conversationId);
+    if (conversationError || conversationRows?.length !== 1) {
+      throw new Error("Could not verify the local browser-created conversation.");
+    }
+
+    await buyer.page.goto(`/listing/${motorolaListing.id}`);
+    const reportButton = buyer.page.getByRole("button", { name: "Report this listing" });
+    await check(reportButton).toBeVisible();
+    await reportButton.focus();
+    check(await reportButton.evaluate((button) => button === document.activeElement)).toBe(true);
+    await reportButton.press("Enter");
+    await buyer.page.getByLabel("Reason", { exact: true }).selectOption("incorrect_information");
+    await buyer.page.getByLabel("Details (optional)", { exact: true }).fill(reportDetails);
+    await buyer.page.getByRole("button", { name: "Submit report" }).click();
+    await check(buyer.page.getByText("Report sent for review.", { exact: true })).toBeVisible();
+
+    const reportEvidence = runLocalSql(databaseUrl, `
+      select id::text, reporter_id::text, reason, details, status
+      from public.reports
+      where listing_id = ${sqlLiteral(motorolaListing.id)}
+        and reporter_id = ${sqlLiteral(buyer.id)};
+    `);
+    const [reportId, reportReporter, reportReason, savedReportDetails, reportStatus] = reportEvidence.split("\t");
+    if (!reportId) throw new Error("The browser-submitted report did not create a database row.");
+    reportIds.push(reportId);
+    check(reportReporter).toBe(buyer.id);
+    check(reportReason).toBe("incorrect_information");
+    check(savedReportDetails).toBe(reportDetails);
+    check(reportStatus).toBe("open");
+
+    await admin.page.reload();
+    const reportCard = admin.page.locator("article").filter({ hasText: reportDetails });
+    await check(reportCard).toBeVisible();
+    await check(reportCard).toContainText("incorrect information");
+
+    const buyerAdminResponse = await buyer.page.goto("/admin");
+    check(buyerAdminResponse?.status()).toBe(404);
+    await check(buyer.page.getByRole("heading", { name: "Trust and safety" })).toHaveCount(0);
+    await check(buyer.page.getByRole("button", { name: "Approve listing" })).toHaveCount(0);
+  } finally {
+    const listingRows = userIds.length ? await listOwnListings(userIds[0]) : [];
+    const listingIds = [...new Set([...fixtureListingIds, ...listingRows.map(({ id }) => id)])];
+    for (const row of listingRows) {
+      storageObjects.push(...(row.images ?? []).map((path) => ({ bucket: "listing-images" as const, path })));
+    }
+    const uniqueObjects = [...new Map(storageObjects.map((item) => [`${item.bucket}:${item.path}`, item])).values()];
+    const { data: conversations, error: conversationsError } = listingIds.length
+      ? await service.from("conversations").select("id").in("listing_id", listingIds)
+      : { data: [], error: null };
+    if (conversationsError) cleanupFailures.push(`conversation cleanup discovery failed: ${conversationsError.message}`);
+    const allConversationIds = [...new Set([...conversationIds, ...(conversations ?? []).map(({ id }) => id)])];
+    const { data: reports, error: reportsError } = listingIds.length
+      ? await service.from("reports").select("id").in("listing_id", listingIds)
+      : { data: [], error: null };
+    if (reportsError) cleanupFailures.push(`report cleanup discovery failed: ${reportsError.message}`);
+    const allReportIds = [...new Set([...reportIds, ...(reports ?? []).map(({ id }) => id)])];
+
+    const removeRows = async (label: string, operation: PromiseLike<{ error: { message: string } | null }>) => {
+      try {
+        const { error } = await operation;
+        if (error) cleanupFailures.push(`${label}: ${error.message}`);
+      } catch (error) {
+        cleanupFailures.push(`${label}: ${error instanceof Error ? error.message : "unknown failure"}`);
+      }
+    };
+    if (allConversationIds.length) {
+      await removeRows("messages", service.from("messages").delete().in("conversation_id", allConversationIds));
+      await removeRows("conversations", service.from("conversations").delete().in("id", allConversationIds));
+    }
+    if (listingIds.length) {
+      await removeRows("reports", service.from("reports").delete().in("listing_id", listingIds));
+      if (allReportIds.length) {
+        await removeRows("report rows", service.from("reports").delete().in("id", allReportIds));
+      }
+      await removeRows("listing events", service.from("listing_events").delete().in("listing_id", listingIds));
+      await removeRows("listings", service.from("listings").delete().in("id", listingIds));
+    }
+    if (userIds.length) {
+      await removeRows("moderation actions", service.from("moderation_actions").delete().in("actor_id", userIds));
+      await removeRows("admin grants", service.from("admin_users").delete().in("user_id", userIds));
+      await removeRows("image fingerprints", service.from("listing_image_fingerprints").delete().in("owner_id", userIds));
+    }
+    for (const bucket of ["listing-uploads", "listing-images"] as const) {
+      const paths = [...new Set(uniqueObjects.filter((object) => object.bucket === bucket).map(({ path }) => path))];
+      if (paths.length) {
+        const { error } = await service.storage.from(bucket).remove(paths);
+        if (error) cleanupFailures.push(`${bucket} storage cleanup: ${error.message}`);
+      }
+    }
+    for (const id of userIds) {
+      const { error } = await service.auth.admin.deleteUser(id);
+      if (error) cleanupFailures.push(`auth user cleanup: ${error.message}`);
+    }
+    for (const context of contexts) await context.close();
+    await rm(tempDirectory, { recursive: true, force: true });
+
+    const ids = sqlUuidArray(userIds);
+    const listings = sqlUuidArray(listingIds);
+    const chats = sqlUuidArray(allConversationIds);
+    const reportArray = sqlUuidArray(allReportIds);
+    const paths = sqlTextArray(uniqueObjects.map(({ path }) => path));
+    try {
+      const residue = runLocalSql(databaseUrl, `
+        select 'auth.users', count(*) from auth.users where id = any(${ids})
+        union all select 'profiles', count(*) from public.profiles where id = any(${ids})
+        union all select 'seller_profiles', count(*) from public.seller_profiles where user_id = any(${ids})
+        union all select 'admin_users', count(*) from public.admin_users where user_id = any(${ids})
+        union all select 'listings', count(*) from public.listings where id = any(${listings})
+        union all select 'conversations', count(*) from public.conversations where id = any(${chats})
+        union all select 'messages', count(*) from public.messages where conversation_id = any(${chats})
+        union all select 'reports', count(*) from public.reports
+          where id = any(${reportArray}) or listing_id = any(${listings}) or reporter_id = any(${ids})
+        union all select 'moderation_actions', count(*) from public.moderation_actions
+          where actor_id = any(${ids}) or target_id = any(${listings}) or target_id = any(${ids}) or target_id = any(${reportArray})
+        union all select 'listing_events', count(*) from public.listing_events where listing_id = any(${listings})
+        union all select 'listing_image_fingerprints', count(*) from public.listing_image_fingerprints
+          where owner_id = any(${ids}) or storage_path = any(${paths})
+        union all select 'storage.objects', count(*) from storage.objects
+          where bucket_id in ('listing-uploads', 'listing-images') and name = any(${paths});
+      `);
+      const counts = residue.split(/\r?\n/).map((line) => line.split("\t"));
+      check(counts).toHaveLength(12);
+      for (const [table, count] of counts) check(`${table}:${count}`).toMatch(/:0$/);
+    } catch (error) {
+      cleanupFailures.push(`zero-residue verification failed: ${error instanceof Error ? error.message : "unknown failure"}`);
+    }
+    if (cleanupFailures.length) throw new Error(`Local journey teardown failed: ${cleanupFailures.join("; ")}`);
+    console.info(`LOCAL_JOURNEY_ASSERTIONS=${assertionCount}`);
+  }
+});
+}
