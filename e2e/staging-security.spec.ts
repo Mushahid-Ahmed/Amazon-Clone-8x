@@ -66,7 +66,7 @@ async function signIn(credentials: Credentials, config: AuthClientConfig): Promi
     options: { httpOnly?: boolean; secure?: boolean; sameSite?: boolean | "lax" | "strict" | "none" };
   }>();
   const supabase = createServerClient(config.url, config.anonKey, {
-    cookieOptions: { httpOnly: true, secure: true, sameSite: "lax", path: "/" },
+    cookieOptions: { httpOnly: true, secure: !isLocalTarget, sameSite: "lax", path: "/" },
     cookies: {
       getAll: () => [...cookieJar.entries()].map(([name, cookie]) => ({ name, value: cookie.value })),
       setAll: (cookies) => {
@@ -84,7 +84,7 @@ async function signIn(credentials: Credentials, config: AuthClientConfig): Promi
   expect(tokenCookies.length).toBeGreaterThan(0);
   for (const [, cookie] of tokenCookies) {
     expect(cookie.options.httpOnly).toBe(true);
-    expect(cookie.options.secure).toBe(true);
+    expect(cookie.options.secure).toBe(!isLocalTarget);
     expect(String(cookie.options.sameSite).toLowerCase()).toBe("lax");
   }
   const cookieHeader = [...cookieJar.entries()].map(([name, cookie]) => `${name}=${cookie.value}`).join("; ");

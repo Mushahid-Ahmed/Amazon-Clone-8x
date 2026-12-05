@@ -265,3 +265,18 @@ could not run on this Windows host: Application Control blocks
 yet run, so migration, SQL, health integration, storage cleanup and fixture
 teardown remain unproven. No production database, deployment or hosted
 provider has been changed; launch readiness is not claimed.
+
+## Phase 6.1 — production-mode localhost target
+
+The production proxy permits HTTP only for a parsed `localhost` or
+`127.0.0.1` site origin when both `NODE_ENV=production` and
+`TEST_TARGET=local`; all other production HTTP origins still throw. That
+isolated test mode omits `upgrade-insecure-requests`, and only its auth cookie
+uses `secure: false`. Staging and production auth cookies remain secure. The
+orphan-image cron now runs daily at 03:00 UTC, which is compatible with
+Vercel Hobby scheduling.
+
+Unit tests cover the proxy's local allowlist, HTTPS enforcement and CSP
+directive. The production database/browser proof still depends on the
+`database` and `marketplace-local` workflow artifacts; none is claimed before
+those jobs pass.

@@ -103,6 +103,9 @@ server-only secret values against emitted browser assets.
   closed if the shared store is absent or unavailable. OTP and email-link
   requests use generic responses to reduce account enumeration. Production
   phone OTP also requires Turnstile verification.
+- Vercel schedules orphan-upload reaping daily at 03:00 UTC, within the Hobby
+  cron limit. This cleanup schedule does not replace expiry or retention
+  policies for marketplace listings and analytics.
 - The optional staging-security Playwright test requires a dedicated Supabase
   project, HTTPS Vercel preview, Upstash Redis and four test accounts. Set the
   `STAGING_*` variables in `.env.example` and explicitly confirm the

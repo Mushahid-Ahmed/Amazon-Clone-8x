@@ -15,7 +15,13 @@ function getSupabaseOrigin(): string {
 export function proxy(request: NextRequest) {
   const nonce = randomBytes(18).toString("base64");
   const isDevelopment = process.env.NODE_ENV === "development";
+  const isProduction = process.env.NODE_ENV === "production";
+  const isLocalProductionTest = isProduction && process.env.TEST_TARGET === "local";
   const supabaseOrigin = getSupabaseOrigin();
+  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL;
+  const productionUrl = isProduction && siteUrl ? new URL(siteUrl) : undefined;
+  const isLoopbackSite = productionUrl?.hostname === "127.0.0.1" || productionUrl?.hostname === "localhost";
+  const isLocalTestOrigin = isLocalProductionTest && isLoopbackSite;
   const csp = [
     "default-src 'self'",
     `script-src 'self' 'nonce-${nonce}' 'strict-dynamic' https://challenges.cloudflare.com${isDevelopment ? " 'unsafe-eval'" : ""}`,
@@ -29,7 +35,7 @@ export function proxy(request: NextRequest) {
     "base-uri 'self'",
     "form-action 'self'",
     "frame-ancestors 'none'",
-    ...(process.env.NODE_ENV === "production" ? ["upgrade-insecure-requests"] : []),
+    ...(isProduction && !isLocalTestOrigin ? ["upgrade-insecure-requests"] : []),
   ].join("; ");
 
   const requestHeaders = new Headers(request.headers);
@@ -41,10 +47,11 @@ export function proxy(request: NextRequest) {
   response.headers.set("Cross-Origin-Opener-Policy", "same-origin");
   response.headers.set("Cross-Origin-Resource-Policy", "same-site");
 
-  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL;
-  if (process.env.NODE_ENV === "production" && siteUrl) {
-    const productionUrl = new URL(siteUrl);
-    if (productionUrl.protocol !== "https:") {
+  if (productionUrl) {
+    const allowsLoopbackHttp = isLocalProductionTest
+      && isLoopbackSite
+      && productionUrl.protocol === "http:";
+    if (productionUrl.protocol !== "https:" && !allowsLoopbackHttp) {
       throw new Error("NEXT_PUBLIC_SITE_URL must use HTTPS in production.");
     }
     if (request.nextUrl.host.toLowerCase() === productionUrl.host.toLowerCase() && request.nextUrl.protocol === "https:") {
