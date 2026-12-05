@@ -293,7 +293,10 @@ test("staging proves listing, search, RLS, messaging, reporting and moderation p
     expect(buyer.user.email).toBeTruthy();
     expect(buyer.user.phone).toBeTruthy();
     const captchaRequired = await buyer.context.post("/api/auth/otp/send", {
-      data: { phone: buyer.user.phone, display_name: "Staging Buyer" },
+      data: {
+        phone: isLocalTarget ? "+923001234567" : buyer.user.phone,
+        display_name: "Staging Buyer",
+      },
     });
     expect(captchaRequired.status(), await captchaRequired.text()).toBe(503);
     const clientRedirectRejected = await buyer.context.post("/api/auth/email/send", {
