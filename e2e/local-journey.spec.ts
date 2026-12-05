@@ -407,7 +407,10 @@ test("local browser journey publishes, discovers, messages, reports and moderate
     const approveListing = async (title: string, listingId: string) => {
       const pendingCard = admin.page.locator("article").filter({ hasText: title });
       await check(pendingCard).toHaveCount(1);
-      await pendingCard.getByLabel("Audit reason").fill(`Local UI approval ${randomUUID()}`);
+      await pendingCard.getByRole("button", { name: "Approve listing" })
+        .locator("..")
+        .getByLabel("Audit reason")
+        .fill(`Local UI approval ${randomUUID()}`);
       await pendingCard.getByRole("button", { name: "Approve listing" }).click();
       await check(pendingCard).toHaveCount(0);
       const actionCount = runLocalSql(databaseUrl, `

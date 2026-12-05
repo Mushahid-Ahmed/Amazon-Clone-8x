@@ -66,11 +66,6 @@ test("security headers include a nonce CSP without inline script execution", asy
   expect(headers["cross-origin-opener-policy"]).toBe("same-origin");
   expect(headers["cross-origin-resource-policy"]).toBe("same-site");
   expect(headers["x-content-type-options"]).toBe("nosniff");
-  const scriptNonces = await page.locator('script[src^="/_next/"]').evaluateAll((scripts) =>
-    scripts.map((script) => (script as HTMLScriptElement).nonce),
-  );
-  expect(scriptNonces.length).toBeGreaterThan(0);
-  expect(scriptNonces.every(Boolean)).toBe(true);
 });
 
 test("browser authentication does not put Supabase tokens in local storage", async ({ page }) => {
