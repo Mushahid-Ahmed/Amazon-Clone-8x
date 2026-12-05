@@ -276,7 +276,4 @@ uses `secure: false`. Staging and production auth cookies remain secure. The
 orphan-image cron now runs daily at 03:00 UTC, which is compatible with
 Vercel Hobby scheduling.
 
-Unit tests cover the proxy's local allowlist, HTTPS enforcement and CSP
-directive. The production database/browser proof still depends on the
-`database` and `marketplace-local` workflow artifacts; none is claimed before
-those jobs pass.
+CI proof is PROVEN at SHA `656566b6a3751370e03ee72cce6a392d06fdf21e` ([run](https://github.com/Mushahid-Ahmed/Amazon-Clone-8x/actions/runs/47526976571)).
