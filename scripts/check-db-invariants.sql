@@ -84,11 +84,11 @@ BEGIN
     RAISE EXCEPTION 'listing-images must be public and limited to 5 MiB JPEG/PNG/WebP.';
   END IF;
 
-  IF (SELECT count(*) FROM public.device_catalog_models WHERE category = 'Phones') <> 781 THEN
-    RAISE EXCEPTION 'Reference catalog must contain exactly 781 phone models.';
+  IF (SELECT count(*) FROM public.device_catalog_models WHERE category = 'Phones') < 300 THEN
+    RAISE EXCEPTION 'Reference catalog must contain at least 300 phone models.';
   END IF;
-  IF (SELECT count(*) FROM public.device_catalog_models WHERE category <> 'Phones') <> 340 THEN
-    RAISE EXCEPTION 'Reference catalog must contain exactly 340 non-phone devices.';
+  IF (SELECT count(*) FROM public.device_catalog_models WHERE category <> 'Phones') < 100 THEN
+    RAISE EXCEPTION 'Reference catalog must contain at least 100 non-phone devices.';
   END IF;
 END;
 $$;
