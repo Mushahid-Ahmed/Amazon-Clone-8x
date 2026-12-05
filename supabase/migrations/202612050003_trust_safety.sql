@@ -319,7 +319,9 @@ begin
   if current_user_id is null then raise exception 'Sign in to contact a seller.'; end if;
   if not exists (
     select 1 from public.profiles p
-    where p.id = current_user_id and p.account_status = 'active'
+    where p.id = current_user_id
+      and p.account_status = 'active'
+      and p.phone_verified_at is not null
   ) then raise exception 'This account cannot contact sellers.'; end if;
 
   select l.seller_id, l.title, l.city into listing_record
@@ -438,7 +440,7 @@ begin
   if p_action = 'approve_listing' then
     target_type := 'listing';
     update public.listings
-    set status = 'active', expires_at = now() + interval '60 days', updated_at = now()
+    set status = 'active', expires_at = now() + interval '30 days', updated_at = now()
     where id = p_target_id and status = 'pending_review';
     get diagnostics changed_rows = row_count;
   elsif p_action = 'reject_listing' then

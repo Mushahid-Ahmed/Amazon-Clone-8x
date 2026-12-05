@@ -16,7 +16,49 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run lint
+      - run: npx tsc --noEmit
       - run: npm run build
+        env:
+          SUPABASE_SERVICE_ROLE_KEY: techdrop-ci-sentinel-service-role
+          UPSTASH_REDIS_REST_TOKEN: techdrop-ci-sentinel-redis-token
+          TURNSTILE_SECRET_KEY: techdrop-ci-sentinel-turnstile
+      - run: npm run security:client-bundle
+        env:
+          SUPABASE_SERVICE_ROLE_KEY: techdrop-ci-sentinel-service-role
+          UPSTASH_REDIS_REST_TOKEN: techdrop-ci-sentinel-redis-token
+          TURNSTILE_SECRET_KEY: techdrop-ci-sentinel-turnstile
       - run: npx playwright install --with-deps chromium
       - run: npm run test:a11y
       - run: npm run test:e2e -- --grep-invert accessibility
+
+  staging-security:
+    if: github.event_name == 'push' && vars.STAGING_SECURITY_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    environment: staging
+    timeout-minutes: 30
+    env:
+      STAGING_BASE_URL: ${{ secrets.STAGING_BASE_URL }}
+      STAGING_PROJECT_REF: ${{ vars.STAGING_PROJECT_REF }}
+      STAGING_CONFIRM_NON_PRODUCTION: ${{ vars.STAGING_CONFIRM_NON_PRODUCTION }}
+      STAGING_SUPABASE_URL: ${{ secrets.STAGING_SUPABASE_URL }}
+      STAGING_SUPABASE_ANON_KEY: ${{ secrets.STAGING_SUPABASE_ANON_KEY }}
+      STAGING_SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.STAGING_SUPABASE_SERVICE_ROLE_KEY }}
+      STAGING_USER_A_EMAIL: ${{ secrets.STAGING_USER_A_EMAIL }}
+      STAGING_USER_A_PASSWORD: ${{ secrets.STAGING_USER_A_PASSWORD }}
+      STAGING_USER_B_EMAIL: ${{ secrets.STAGING_USER_B_EMAIL }}
+      STAGING_USER_B_PASSWORD: ${{ secrets.STAGING_USER_B_PASSWORD }}
+      STAGING_UNVERIFIED_EMAIL: ${{ secrets.STAGING_UNVERIFIED_EMAIL }}
+      STAGING_UNVERIFIED_PASSWORD: ${{ secrets.STAGING_UNVERIFIED_PASSWORD }}
+      STAGING_ADMIN_EMAIL: ${{ secrets.STAGING_ADMIN_EMAIL }}
+      STAGING_ADMIN_PASSWORD: ${{ secrets.STAGING_ADMIN_PASSWORD }}
+      UPSTASH_REDIS_REST_URL: ${{ secrets.UPSTASH_REDIS_REST_URL }}
+      UPSTASH_REDIS_REST_TOKEN: ${{ secrets.UPSTASH_REDIS_REST_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:staging-security

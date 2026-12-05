@@ -3,7 +3,8 @@ import { defineConfig, devices } from "@playwright/test";
 // BASE_URL targets a live deployment (e.g. the Vercel production URL) instead
 // of spawning the local dev server — same suite, tested where it ships.
 const baseURL = (process.env.BASE_URL ?? "http://127.0.0.1:3000").replace(/\/$/, "");
-const isLive = Boolean(process.env.BASE_URL);
+const isLive = Boolean(process.env.BASE_URL)
+  || process.argv.some((argument) => argument.includes("staging-security.spec.ts"));
 
 export default defineConfig({
   testDir: "./e2e",

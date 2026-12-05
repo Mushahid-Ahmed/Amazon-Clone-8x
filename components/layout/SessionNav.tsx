@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { createSupabaseBrowserClient } from "../../lib/supabase/browser";
 
 export default function SessionNav() {
   const [signedIn, setSignedIn] = useState(false);
@@ -10,42 +9,40 @@ export default function SessionNav() {
   const [error, setError] = useState("");
 
   useEffect(() => {
-    const client = createSupabaseBrowserClient();
-    if (!client) return;
-    async function checkAdminAccess() {
-      const adminClient = createSupabaseBrowserClient();
-      if (!adminClient) return;
-      const { data, error: adminError } = await adminClient.rpc("is_marketplace_admin");
-      if (adminError) setError(adminError.message);
-      else setIsAdmin(data === true);
-    }
-    client.auth.getSession().then(({ data, error: sessionError }) => {
-      if (sessionError) setError(sessionError.message);
-      else {
-        setSignedIn(Boolean(data.session));
-        if (data.session) void checkAdminAccess();
+    let active = true;
+    async function refreshSession() {
+      try {
+        const response = await fetch("/api/auth/session", { cache: "no-store" });
+        if (!response.ok) throw new Error("Could not check the current session.");
+        const result = await response.json() as { signed_in: boolean; is_admin: boolean };
+        if (!active) return;
+        setSignedIn(result.signed_in);
+        setIsAdmin(result.is_admin);
+        setError("");
+      } catch {
+        if (!active) return;
+        setError("Could not check the current session.");
       }
-    });
-    const { data: { subscription } } = client.auth.onAuthStateChange((_event, session) => {
-      setSignedIn(Boolean(session));
-      setIsAdmin(false);
-      if (session) void Promise.resolve().then(checkAdminAccess);
-    });
-    return () => subscription.unsubscribe();
+    }
+    const handleAuthChange = () => { void refreshSession(); };
+    void refreshSession();
+    window.addEventListener("techdrop-auth-change", handleAuthChange);
+    return () => {
+      active = false;
+      window.removeEventListener("techdrop-auth-change", handleAuthChange);
+    };
   }, []);
 
   async function signOut() {
-    const supabase = createSupabaseBrowserClient();
-    if (!supabase) {
-      setError("Sign-out is unavailable because authentication is not configured.");
+    const response = await fetch("/api/auth/signout", { method: "POST" });
+    if (!response.ok) {
+      setError("Sign-out is unavailable.");
       return;
     }
-    const { error: signOutError } = await supabase.auth.signOut();
-    if (signOutError) {
-      setError(signOutError.message);
-      return;
-    }
+    setSignedIn(false);
+    setIsAdmin(false);
     setError("");
+    window.dispatchEvent(new Event("techdrop-auth-change"));
   }
 
   return (

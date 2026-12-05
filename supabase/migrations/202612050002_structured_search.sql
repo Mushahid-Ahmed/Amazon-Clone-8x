@@ -303,34 +303,60 @@ stable
 security invoker
 set search_path = ''
 as $$
-  with exact_model as (
-    select p_model is not null and p_brand is not null and exists (
-      select 1
-      from public.listings exact_listing
-      where exact_listing.status = 'active'
-        and (
-          lower(exact_listing.brand) = lower(p_brand)
-          or exists (
-            select 1 from public.brand_aliases ba
-            where ba.brand = p_brand and ba.alias = lower(exact_listing.brand)
+  with input_valid as materialized (
+    select
+      coalesce(length(p_search_text), 0) <= 200
+      and coalesce(length(p_brand), 0) <= 80
+      and coalesce(length(p_model), 0) <= 120
+      and coalesce(length(p_category), 0) <= 40
+      and coalesce(length(p_subcategory), 0) <= 40
+      and coalesce(length(p_area), 0) <= 100
+      and coalesce(length(p_city), 0) <= 100
+      and coalesce(length(p_pta_status), 0) <= 40
+      and coalesce(cardinality(p_variant_terms), 0) <= 8
+      and not exists (
+        select 1 from unnest(coalesce(p_variant_terms, array[]::text[])) as term(value)
+        where value is null or length(value) > 40
+      )
+      and (p_min_price is null or p_min_price >= 0)
+      and (p_max_price is null or p_max_price >= 0)
+      and (p_min_price is null or p_max_price is null or p_min_price <= p_max_price)
+      and (p_limit is null or p_limit between 1 and 48)
+      and (p_offset is null or p_offset between 0 and 50000) as valid
+  ),
+  exact_model as (
+    select case
+      when (select valid from input_valid) and p_model is not null and p_brand is not null then exists (
+        select 1
+        from public.listings exact_listing
+        where exact_listing.status = 'active'
+          and (
+            lower(exact_listing.brand) = lower(p_brand)
+            or exists (
+              select 1 from public.brand_aliases ba
+              where ba.brand = p_brand and ba.alias = lower(exact_listing.brand)
+            )
           )
-        )
-        and (
-          lower(exact_listing.model) = lower(p_model)
-          or exists (
-            select 1 from public.model_aliases ma
-            where ma.brand = p_brand
-              and ma.model = p_model
-              and ma.alias = lower(exact_listing.model)
+          and (
+            lower(exact_listing.model) = lower(p_model)
+            or exists (
+              select 1 from public.model_aliases ma
+              where ma.brand = p_brand
+                and ma.model = p_model
+                and ma.alias = lower(exact_listing.model)
+            )
           )
-        )
-    ) as has_exact
+      )
+      else false
+    end as has_exact
   ),
   filtered as (
     select l.*
     from public.listings l
     cross join exact_model em
-    where l.status = 'active'
+    cross join input_valid iv
+    where case when iv.valid then
+      l.status = 'active'
       and not p_brand_conflict
       and (
         p_brand is null
@@ -392,6 +418,8 @@ as $$
           and extensions.word_similarity(lower(p_search_text), lower(l.model)) >= 0.45
         )
       )
+      else false
+    end
   ),
   ranked as (
     select f.*,
@@ -406,7 +434,7 @@ as $$
     from ranked r
     order by r.search_rank desc, r.created_at desc
     limit least(greatest(coalesce(p_limit, 48), 1), 48)
-    offset greatest(coalesce(p_offset, 0), 0)
+    offset least(greatest(coalesce(p_offset, 0), 0), 50000)
   )
   select jsonb_build_object(
     'total_count', (select count(*) from filtered),

@@ -1,0 +1,43 @@
+import { createHash } from "node:crypto";
+import { z } from "zod";
+import { ApiError, ok, parseBody, rateLimit, rateLimitIp, withApi } from "../../../../../lib/server/http";
+import { createSupabaseServerClient, hasSupabaseConfig } from "../../../../../lib/supabase/server";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+const emailSchema = z.object({
+  email: z.string().trim().email().max(254),
+}).strict();
+
+export const POST = withApi(async (request) => {
+  await rateLimitIp(request, "email-link-send", 5, 15 * 60_000);
+  const input = await parseBody(emailSchema, request);
+  const emailKey = createHash("sha256").update(input.email.toLowerCase()).digest("hex");
+  await rateLimit(`email-link:${emailKey}`, 3, 60 * 60_000);
+  if (!hasSupabaseConfig()) throw new ApiError(503, "AUTH_NOT_CONFIGURED", "Email sign-in is not configured.");
+  if (!process.env.NEXT_PUBLIC_SITE_URL) {
+    throw new ApiError(503, "AUTH_NOT_CONFIGURED", "Email sign-in is not configured.");
+  }
+  let siteUrl: URL;
+  try {
+    siteUrl = new URL(process.env.NEXT_PUBLIC_SITE_URL);
+  } catch {
+    throw new ApiError(503, "AUTH_NOT_CONFIGURED", "Email sign-in is not configured.");
+  }
+  if (process.env.NODE_ENV === "production" && siteUrl.protocol !== "https:") {
+    throw new ApiError(503, "AUTH_NOT_CONFIGURED", "Email sign-in is not configured.");
+  }
+  const redirect = new URL("/auth/callback", siteUrl.origin);
+  redirect.searchParams.set("next", "/sell");
+
+  const supabase = await createSupabaseServerClient();
+  const { error } = await supabase.auth.signInWithOtp({
+    email: input.email,
+    options: { emailRedirectTo: redirect.toString() },
+  });
+  if (error) {
+    return ok({ message: "If this address can receive a sign-in link, one has been sent." });
+  }
+  return ok({ message: "If this address can receive a sign-in link, one has been sent." });
+});

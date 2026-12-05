@@ -171,6 +171,33 @@ route robots policy, and Supabase-host-scoped image optimization are configured.
 No domain-specific sitemap/canonical URL, deployment, backup/restore test,
 monitoring integration, legal review, or performance measurement is claimed.
 
+## Phase 5 — demonstrable security and release evidence
+
+1. Keep production fail-closed for shared rate limits, CAPTCHA and protected
+   server credentials; validate request bounds in both API and SQL paths.
+2. Exercise positive and negative controls against a dedicated staging Supabase
+   project and HTTPS Vercel preview: verified/unverified publishing, owner/RLS
+   isolation, signed upload ownership and processing, EXIF removal, search
+   brand isolation, reporting, audited admin moderation/ban, participant chat,
+   contact protections and shared rate limits.
+3. Keep the staging suite opt-in; clean its temporary listings, reports,
+   messages and media, and retain append-only moderation history and minimized
+   anonymous search analytics. Never point it at production.
+4. Run Linux CI with lint, TypeScript, build, client-bundle secret scan,
+   accessibility and browser E2E checks. Run staging-backed checks only when a
+   specifically enabled staging environment and dedicated credentials exist.
+5. Record every evidence item as verified, blocked or not measured. Do not
+   claim database, provider, deployment, restore, performance or launch
+   acceptance without the corresponding observed evidence.
+
+Implementation checkpoint: nonce CSP, scoped HSTS, HttpOnly auth cookies,
+Turnstile verification, Upstash shared limits, signed quarantined uploads,
+server image re-encoding and a private staging positive-control suite are
+implemented in the current worktree. Lint and TypeScript checks passed on the
+latest edits. The Windows build path, Linux CI, staging database, provider
+behavior, upload storage semantics and production acceptance evidence remain
+unverified; this is not launch-ready.
+
 ## Blockers and unavailable evidence
 
 - No Supabase project keys/URL, OTP/email provider credentials, Vercel or
@@ -186,3 +213,16 @@ monitoring integration, legal review, or performance measurement is claimed.
   keyboard cases, but no separate 162-line attachment file is in the
   workspace. Preserve these cases and add the remaining exact acceptance
   examples if the attachment becomes available.
+
+## Phase 5 evidence status
+
+| Requirement | Status | Evidence | Notes |
+|---|---|---|---|
+| Server request validation and SQL search bounds | Implemented; static checks pass | `lib/server/http.ts`, structured-search migration; `npm run lint`, `npx tsc --noEmit` | Database execution is blocked pending a dedicated staging project. |
+| Shared production rate limits and fail-closed configuration | Implemented; staging blocked | `lib/server/http.ts`, Upstash routes, opt-in rate-limit controls in `e2e/staging-security.spec.ts` | No Upstash staging credentials are configured. |
+| Auth cookie, Turnstile and verified-phone controls | Implemented; provider behavior blocked | Auth routes and `lib/supabase/server.ts`; staging cookie assertions | Supabase Auth and Turnstile settings/keys are absent. |
+| Upload validation, signed ownership and EXIF stripping | Implemented; staging blocked | Upload routes, security migration, staged JPEG-with-EXIF positive control | Supabase storage behavior and processing output were not exercised against staging. |
+| Search isolation, report/ban, audit and participant chat | Implemented; staging blocked | `e2e/staging-security.spec.ts` positive/negative controls | RLS, SQL functions and moderation audit require staging execution. |
+| Lint, TypeScript and diff validation | Passed locally | Latest worktree `npm run lint`, `npx tsc --noEmit`, `git diff --check` | Re-run after remaining edits; no Linux workflow result yet. |
+| Production build, browser E2E and client-bundle scan | Blocked / pending | Existing Windows host blocked Tailwind native module; Linux workflow not run | Do not treat skipped staging tests as passes. |
+| Backup/restore, performance, monitoring, legal review and production provenance | Not measured | No production resources or measurements are available | Launch gate remains closed; no production DB changes or deployment. |

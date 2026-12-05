@@ -27,6 +27,8 @@ const config: NextConfig = {
         { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
         { key: "X-Permitted-Cross-Domain-Policies", value: "none" },
         { key: "Permissions-Policy", value: "camera=(self), geolocation=(), microphone=()" },
+        { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
+        { key: "Cross-Origin-Resource-Policy", value: "same-site" },
       ],
     }];
   },

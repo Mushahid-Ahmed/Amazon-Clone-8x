@@ -3,7 +3,6 @@
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { CATEGORY_SUBCATEGORIES, CONDITIONS, LISTING_CATEGORIES, PAKISTAN_CITIES, PTA_STATUSES } from "../../lib/marketplace";
-import { createSupabaseBrowserClient } from "../../lib/supabase/browser";
 
 const fieldClass = "mt-1 w-full rounded-xl border border-border bg-background px-4 py-3 text-text-primary outline-none focus:border-accent-secondary";
 
@@ -18,31 +17,47 @@ export default function ListingForm() {
     if (busy) return;
     setBusy(true);
     setError("");
-    const uploaded: string[] = [];
+    const cleanupPaths: string[] = [];
     try {
       const formData = new FormData(event.currentTarget);
       const files = formData.getAll("images").filter((value): value is File => value instanceof File && value.size > 0);
-      if (files.length < 1 || files.length > 8) throw new Error("Upload between 1 and 8 listing photos.");
+      if (files.length < 1 || files.length > 10) throw new Error("Upload between 1 and 10 listing photos.");
       for (const file of files) {
         if (!["image/jpeg", "image/png", "image/webp"].includes(file.type) || file.size > 5 * 1024 * 1024) {
           throw new Error("Photos must be JPEG, PNG or WebP and no larger than 5 MB each.");
         }
       }
 
-      const supabase = createSupabaseBrowserClient();
-      if (!supabase) throw new Error("Marketplace setup is incomplete.");
-      const { data: { user }, error: authError } = await supabase.auth.getUser();
-      if (authError) throw authError;
-      if (!user?.phone || !user.phone_confirmed_at) throw new Error("Verify your phone with a one-time code before publishing.");
+      const uploaded: string[] = [];
       for (const file of files) {
-        const extension = file.type === "image/jpeg" ? "jpg" : file.type.slice("image/".length);
-        const path = `${user.id}/${crypto.randomUUID()}.${extension}`;
-        const { error: uploadError } = await supabase.storage.from("listing-images").upload(path, file, {
-          contentType: file.type,
-          upsert: false,
+        const signResponse = await fetch("/api/uploads/sign", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ content_type: file.type, size: file.size }),
         });
-        if (uploadError) throw uploadError;
-        uploaded.push(path);
+        const signed = await signResponse.json() as { path?: string; upload_url?: string; error?: { message?: string } };
+        if (!signResponse.ok || !signed.path || !signed.upload_url) {
+          throw new Error(signed.error?.message ?? "Could not prepare an image upload.");
+        }
+        cleanupPaths.push(signed.path);
+        const transfer = await fetch(signed.upload_url, {
+          method: "PUT",
+          headers: { "Content-Type": file.type, "x-upsert": "false" },
+          body: file,
+        });
+        if (!transfer.ok) throw new Error("Could not upload an image.");
+
+        const finalizeResponse = await fetch("/api/uploads/finalize", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ path: signed.path }),
+        });
+        const finalized = await finalizeResponse.json() as { path?: string; error?: { message?: string } };
+        if (!finalizeResponse.ok || !finalized.path) {
+          throw new Error(finalized.error?.message ?? "Could not process an image.");
+        }
+        cleanupPaths.push(finalized.path);
+        uploaded.push(finalized.path);
       }
 
       const payload = Object.fromEntries(
@@ -58,12 +73,13 @@ export default function ListingForm() {
       if (!response.ok) throw new Error(result.error?.message ?? "Could not submit your listing.");
       router.push("/seller/listings?submitted=1");
     } catch (reason) {
-      if (uploaded.length) {
-        const supabase = createSupabaseBrowserClient();
-        if (supabase) {
-          const { error: cleanupError } = await supabase.storage.from("listing-images").remove(uploaded);
-          if (cleanupError) console.error("[listings] image cleanup failed:", cleanupError.message);
-        }
+      if (cleanupPaths.length) {
+        const cleanupResponse = await fetch("/api/uploads/cleanup", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ paths: cleanupPaths }),
+        });
+        if (!cleanupResponse.ok) console.error("[listings] uploaded image cleanup failed.");
       }
       setError(reason instanceof Error ? reason.message : "Could not submit your listing.");
     } finally {
@@ -118,7 +134,7 @@ export default function ListingForm() {
       </div>
       <label className="block text-sm font-medium">Your photos
         <input name="images" type="file" accept="image/jpeg,image/png,image/webp" multiple required className={`${fieldClass} file:mr-3 file:rounded-full file:border-0 file:bg-surface file:px-3 file:py-2`} />
-        <span className="mt-1 block text-xs font-normal text-text-secondary">Upload 1–8 photos you took of this item. JPEG, PNG or WebP; up to 5 MB each. No stock images.</span>
+        <span className="mt-1 block text-xs font-normal text-text-secondary">Upload 1–10 photos you took of this item. JPEG, PNG or WebP; up to 5 MB each. Images are re-encoded to WebP and metadata is stripped.</span>
       </label>
       <label className="block text-sm font-medium">Seller notes
         <textarea name="seller_notes" rows={4} maxLength={4000} className={fieldClass} placeholder="Describe the device honestly, including any faults or included accessories." />

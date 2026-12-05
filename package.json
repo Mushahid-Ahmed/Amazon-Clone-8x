@@ -10,15 +10,21 @@
     "vercel-build": "next build",
     "test:api": "playwright test --grep \"marketplace API\"",
     "test:e2e": "playwright test",
-    "test:a11y": "playwright test --grep accessibility"
+    "test:a11y": "playwright test --grep accessibility",
+    "test:staging-security": "playwright test e2e/staging-security.spec.ts",
+    "security:client-bundle": "node scripts/check-client-secrets.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",
+    "@supabase/supabase-js": "^2.120.0",
+    "@upstash/ratelimit": "^2.2.4",
+    "@upstash/redis": "^1.41.1",
     "clsx": "^2.1.1",
     "lucide-react": "^0.468.0",
     "next": "^16.5.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
+    "sharp": "^0.35.6",
     "tailwind-merge": "^2.5.5",
     "zod": "^4.1.8"
   },

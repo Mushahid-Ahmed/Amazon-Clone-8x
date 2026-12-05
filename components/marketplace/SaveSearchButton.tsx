@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import type { SearchOverrides } from "../../lib/structured-search";
-import { createSupabaseBrowserClient } from "../../lib/supabase/browser";
 
 type Props = { query: string; filters: SearchOverrides };
 type AuthState = "checking" | "signed-in" | "signed-out" | "error";
@@ -16,24 +15,19 @@ export default function SaveSearchButton({ query, filters }: Props) {
 
   useEffect(() => {
     let active = true;
-    const supabase = createSupabaseBrowserClient();
-    if (!supabase) return () => { active = false; };
-
-    void supabase.auth.getUser().then(({ data, error }) => {
-      if (!active) return;
-      if (error) {
-        console.error("[search] could not check sign-in state:", error.message);
+    void fetch("/api/auth/session", { cache: "no-store" })
+      .then(async (response) => {
+        if (!response.ok) throw new Error("Could not check your sign-in state.");
+        return await response.json() as { signed_in: boolean };
+      })
+      .then(({ signed_in: isSignedIn }) => {
+        if (active) setAuthState(isSignedIn ? "signed-in" : "signed-out");
+      })
+      .catch(() => {
+        if (!active) return;
         setAuthState("error");
         setMessage("Could not check your sign-in state. Refresh and try again.");
-        return;
-      }
-      setAuthState(data.user ? "signed-in" : "signed-out");
-    }).catch((error: unknown) => {
-      if (!active) return;
-      console.error("[search] could not check sign-in state:", error);
-      setAuthState("error");
-      setMessage("Could not check your sign-in state. Refresh and try again.");
-    });
+      });
 
     return () => { active = false; };
   }, []);

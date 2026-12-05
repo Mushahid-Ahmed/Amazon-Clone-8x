@@ -9,20 +9,20 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const filtersSchema = z.object({
-  brand: z.string().max(80).optional(),
-  model: z.string().max(120).optional(),
+  brand: z.string().max(80).refine((value) => !value.includes("\0")).optional(),
+  model: z.string().max(120).refine((value) => !value.includes("\0")).optional(),
   category: z.enum(LISTING_CATEGORIES).optional(),
   subcategory: z.enum(LISTING_SUBCATEGORIES).optional(),
   variantTerms: z.array(z.string().max(40)).max(8).optional(),
   ptaStatus: z.enum(PTA_STATUSES).optional(),
   city: z.enum(PAKISTAN_CITIES).optional(),
-  area: z.string().max(100).optional(),
+  area: z.string().max(100).refine((value) => !value.includes("\0")).optional(),
   minPrice: z.number().int().positive().max(1_000_000_000).optional(),
   maxPrice: z.number().int().positive().max(1_000_000_000).optional(),
 }).strict();
 
 const alertSchema = z.object({
-  query: z.string().trim().max(200),
+  query: z.string().trim().max(200).refine((value) => !value.includes("\0")),
   filters: filtersSchema.default({}),
 }).strict();
 

@@ -15,6 +15,7 @@ type PendingListing = {
   area: string;
   pta_status: string;
   variant: string | null;
+  requires_manual_review: boolean;
   seller_id: string;
   images: string[];
   created_at: string;
@@ -73,6 +74,7 @@ export default function AdminDashboard({
                 <p className="mt-1 text-sm text-text-secondary">{listing.subcategory} · {listing.condition} · {listing.price_pkr} PKR · {listing.area}, {listing.city}</p>
                 {listing.variant && <p className="mt-1 text-sm text-text-secondary">Variant: {listing.variant}</p>}
                 {listing.subcategory === "Smartphone" && <p className="mt-1 text-sm text-text-secondary">PTA: {listing.pta_status}</p>}
+                {listing.requires_manual_review && <p className="mt-2 text-sm font-semibold text-danger">Possible duplicate image — manual review required</p>}
                 <div className="mt-3 flex flex-wrap gap-2">
                   {listing.images.map((path, index) => (
                     <div key={path} className="relative h-24 w-24 overflow-hidden rounded-lg bg-surface">

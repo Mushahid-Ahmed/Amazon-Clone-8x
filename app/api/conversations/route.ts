@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { ApiError, ok, parseBody, rateLimitIp, withApi } from "../../../lib/server/http";
+import { ApiError, ok, parseBody, rateLimitIp, rateLimitUser, withApi } from "../../../lib/server/http";
 import { createSupabaseServerClient, hasSupabaseConfig } from "../../../lib/supabase/server";
 
 export const runtime = "nodejs";
@@ -22,12 +22,14 @@ export const GET = withApi(async () => {
 });
 
 export const POST = withApi(async (request) => {
-  rateLimitIp(request, "conversation", 30, 60 * 60_000);
+  await rateLimitIp(request, "conversation", 30, 60 * 60_000);
   if (!hasSupabaseConfig()) throw new ApiError(503, "MARKETPLACE_NOT_CONFIGURED", "Messages are unavailable until Supabase is configured.");
   const input = await parseBody(createSchema, request);
   const supabase = await createSupabaseServerClient();
   const { data: { user }, error: authError } = await supabase.auth.getUser();
   if (authError || !user) throw new ApiError(401, "UNAUTHENTICATED", "Sign in to contact a seller.");
+  if (!user.phone_confirmed_at) throw new ApiError(403, "PHONE_NOT_VERIFIED", "Verify your phone before contacting sellers.");
+  await rateLimitUser(user.id, "conversation", 20, 60 * 60_000);
   const { data, error } = await supabase.rpc("open_listing_conversation", { p_listing_id: input.listing_id });
   if (error) throw new ApiError(400, "CONVERSATION_FAILED", "Could not start a conversation. The listing may no longer be active.");
   return ok({ conversation_id: data }, { status: 201 });

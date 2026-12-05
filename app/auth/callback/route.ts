@@ -4,13 +4,37 @@ import { NextRequest, NextResponse } from "next/server";
 export async function GET(request: NextRequest) {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  if (!url || !key) return NextResponse.redirect(new URL("/auth?setup=required", request.url));
+  if (!url || !key || !process.env.NEXT_PUBLIC_SITE_URL) {
+    return NextResponse.json({ error: "Authentication is not configured." }, { status: 503 });
+  }
+  let siteUrl: URL;
+  try {
+    siteUrl = new URL(process.env.NEXT_PUBLIC_SITE_URL);
+  } catch {
+    return NextResponse.json({ error: "Authentication is not configured." }, { status: 503 });
+  }
+  if (process.env.NODE_ENV === "production" && siteUrl.protocol !== "https:") {
+    return NextResponse.json({ error: "Authentication is not configured." }, { status: 503 });
+  }
+  const siteOrigin = siteUrl.origin;
+  if (request.nextUrl.origin !== siteOrigin) {
+    return NextResponse.redirect(new URL(`${request.nextUrl.pathname}${request.nextUrl.search}`, siteOrigin));
+  }
 
   const code = request.nextUrl.searchParams.get("code");
   const requestedNext = request.nextUrl.searchParams.get("next") ?? "/sell";
-  const next = requestedNext.startsWith("/") && !requestedNext.startsWith("//") ? requestedNext : "/sell";
-  const response = NextResponse.redirect(new URL(code ? next : "/auth?error=link", request.url));
+  const candidateNext = new URL(requestedNext, siteOrigin);
+  const next = requestedNext.startsWith("/") && candidateNext.origin === siteOrigin
+    ? `${candidateNext.pathname}${candidateNext.search}${candidateNext.hash}`
+    : "/sell";
+  const response = NextResponse.redirect(new URL(code ? next : "/auth?error=link", siteOrigin));
   const supabase = createServerClient(url, key, {
+    cookieOptions: {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "lax",
+      path: "/",
+    },
     cookies: {
       getAll: () => request.cookies.getAll(),
       setAll: (cookiesToSet) => {
@@ -23,7 +47,7 @@ export async function GET(request: NextRequest) {
 
   if (code) {
     const { error } = await supabase.auth.exchangeCodeForSession(code);
-    if (error) return NextResponse.redirect(new URL("/auth?error=link", request.url));
+    if (error) return NextResponse.redirect(new URL("/auth?error=link", siteOrigin));
   }
   return response;
 }

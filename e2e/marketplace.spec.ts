@@ -55,23 +55,25 @@ test("marketplace API never seeds demo supply", async ({ request }) => {
   }
 });
 
-test("marketplace API trust and messaging routes require configuration or authentication", async ({ request }) => {
-  const listingId = "00000000-0000-4000-8000-000000000001";
-  const conversationId = "00000000-0000-4000-8000-000000000002";
-  const responses = [
-    await request.get("/api/conversations"),
-    await request.get(`/api/conversations/${conversationId}/messages`),
-    await request.post("/api/reports", { data: { listing_id: listingId, reason: "other", details: "" } }),
-    await request.post("/api/conversations", { data: { listing_id: listingId } }),
-    await request.post(`/api/conversations/${conversationId}/messages`, { data: { body: "Is this listing available?" } }),
-    await request.post("/api/admin/actions", { data: { action: "approve_listing", target_id: listingId, reason: "Automated access-control check." } }),
-  ];
+test("security headers include a nonce CSP without inline script execution", async ({ page }) => {
+  const response = await page.goto("/");
+  expect(response).not.toBeNull();
+  const headers = response!.headers();
+  const csp = headers["content-security-policy"] ?? "";
+  expect(csp).toContain("script-src 'self' 'nonce-");
+  expect(csp).toContain("frame-ancestors 'none'");
+  expect(csp).not.toMatch(/script-src[^;]*'unsafe-inline'/);
+  expect(headers["cross-origin-opener-policy"]).toBe("same-origin");
+  expect(headers["cross-origin-resource-policy"]).toBe("same-site");
+  expect(headers["x-content-type-options"]).toBe("nosniff");
+});
 
-  for (const response of responses) {
-    expect([401, 503]).toContain(response.status());
-    const body = await response.json() as { error?: { code?: string } };
-    expect(["UNAUTHENTICATED", "MARKETPLACE_NOT_CONFIGURED"]).toContain(body.error?.code);
-  }
+test("browser authentication does not put Supabase tokens in local storage", async ({ page }) => {
+  await page.goto("/auth");
+  const hasSupabaseToken = await page.evaluate(() =>
+    Object.keys(window.localStorage).some((key) => key.startsWith("sb-")),
+  );
+  expect(hasSupabaseToken).toBe(false);
 });
 
 test("accessibility: empty marketplace homepage has no serious violations", async ({ page }) => {

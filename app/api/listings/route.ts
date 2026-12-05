@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { isSubcategoryForCategory, LISTING_CATEGORIES, CONDITIONS, PTA_STATUSES, PAKISTAN_CITIES } from "../../../lib/marketplace";
-import { ApiError, ok, parseBody, rateLimitIp, withApi } from "../../../lib/server/http";
+import { ApiError, ok, parseBody, rateLimitIp, rateLimitUser, withApi } from "../../../lib/server/http";
 import { requireVerifiedPhoneUser } from "../../../lib/supabase/auth";
 import { hasSupabaseConfig } from "../../../lib/supabase/server";
 import { searchMarketplace } from "../../../lib/structured-search";
@@ -21,18 +21,25 @@ const createSchema = z.object({
   pta_status: z.enum(PTA_STATUSES),
   imei_last_four: z.string().regex(/^\d{4}$/).optional().or(z.literal("")),
   seller_notes: z.string().trim().max(4000).optional().default(""),
-  images: z.array(z.string().max(200).regex(/^[0-9a-f-]{36}\/[0-9a-f-]{36}\.(jpg|png|webp)$/i)).min(1).max(8),
+  images: z.array(z.string().max(200).regex(/^[0-9a-f-]{36}\/[0-9a-f-]{36}\.webp$/i)).min(1).max(10),
 });
 
 export const GET = withApi(async (request) => {
   if (!hasSupabaseConfig()) throw new ApiError(503, "MARKETPLACE_NOT_CONFIGURED", "Marketplace listings are unavailable until Supabase is configured.");
-  rateLimitIp(request, "search", 60, 60_000);
-  const query = new URL(request.url).searchParams.get("q")?.trim() ?? "";
-  if (query.length > 200) throw new ApiError(400, "VALIDATION_ERROR", "Search text must be 200 characters or fewer.");
+  await rateLimitIp(request, "listings-read", 60, 60_000);
+  const searchParams = new URL(request.url).searchParams;
+  for (const key of searchParams.keys()) {
+    if (key !== "q") throw new ApiError(400, "VALIDATION_ERROR", "Unknown query parameter.");
+  }
+  const query = searchParams.get("q")?.trim() ?? "";
+  if (query.length > 200 || query.includes("\0")) {
+    throw new ApiError(400, "VALIDATION_ERROR", "Search text must be at most 200 characters and contain no null bytes.");
+  }
   return ok(await searchMarketplace(query));
 });
 
 export const POST = withApi(async (request) => {
+  await rateLimitIp(request, "listing-create", 10, 60 * 60_000);
   if (!hasSupabaseConfig()) throw new ApiError(503, "MARKETPLACE_NOT_CONFIGURED", "Publishing is unavailable until Supabase is configured.");
   const listing = await parseBody(createSchema, request);
   if (!isSubcategoryForCategory(listing.category, listing.subcategory)) {
@@ -46,6 +53,7 @@ export const POST = withApi(async (request) => {
   }
 
   const { supabase, user } = await requireVerifiedPhoneUser();
+  await rateLimitUser(user.id, "listing-create", 5, 24 * 60 * 60_000);
   if (listing.images.some((path) => !path.startsWith(`${user.id}/`))) {
     throw new ApiError(400, "INVALID_IMAGE", "Listing photos must be uploaded to your own account folder.");
   }

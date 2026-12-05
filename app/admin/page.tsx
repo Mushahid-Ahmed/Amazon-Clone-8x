@@ -30,7 +30,7 @@ export default async function AdminPage() {
 
   const [listings, reports, analytics] = await Promise.all([
     supabase.from("listings")
-      .select("id,title,brand,model,subcategory,condition,price_pkr,city,area,pta_status,variant,seller_id,images,created_at")
+      .select("id,title,brand,model,subcategory,condition,price_pkr,city,area,pta_status,variant,seller_id,images,created_at,requires_manual_review")
       .eq("status", "pending_review")
       .order("created_at", { ascending: true })
       .limit(100),

@@ -8,5 +8,14 @@ export async function requireVerifiedPhoneUser() {
   if (!user.phone || !user.phone_confirmed_at) {
     throw new ApiError(403, "PHONE_NOT_VERIFIED", "Verify your phone with a one-time code before publishing.");
   }
+  const { data: profile, error: profileError } = await supabase
+    .from("profiles")
+    .select("account_status")
+    .eq("id", user.id)
+    .maybeSingle();
+  if (profileError) throw new ApiError(502, "ACCOUNT_STATUS_UNAVAILABLE", "Could not verify account access.");
+  if (!profile || profile.account_status !== "active") {
+    throw new ApiError(403, "ACCOUNT_SUSPENDED", "This account cannot publish or manage listing images.");
+  }
   return { supabase, user };
 }

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { ApiError, ok, parseBody, rateLimitIp, withApi } from "../../../lib/server/http";
+import { ApiError, ok, parseBody, rateLimitIp, rateLimitUser, withApi } from "../../../lib/server/http";
 import { createSupabaseServerClient, hasSupabaseConfig } from "../../../lib/supabase/server";
 
 export const runtime = "nodejs";
@@ -12,12 +12,13 @@ const reportSchema = z.object({
 }).strict();
 
 export const POST = withApi(async (request) => {
-  rateLimitIp(request, "report", 20, 60 * 60_000);
+  await rateLimitIp(request, "report", 20, 60 * 60_000);
   if (!hasSupabaseConfig()) throw new ApiError(503, "MARKETPLACE_NOT_CONFIGURED", "Reporting is unavailable until Supabase is configured.");
   const input = await parseBody(reportSchema, request);
   const supabase = await createSupabaseServerClient();
   const { data: { user }, error: authError } = await supabase.auth.getUser();
   if (authError || !user) throw new ApiError(401, "UNAUTHENTICATED", "Sign in to report a listing.");
+  await rateLimitUser(user.id, "report", 10, 24 * 60 * 60_000);
 
   const { data, error } = await supabase.rpc("submit_listing_report", {
     p_listing_id: input.listing_id,
