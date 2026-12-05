@@ -652,13 +652,16 @@ test("staging proves listing, search, RLS, messaging, reporting and moderation p
       } catch {
         cleanupFailures.push("local audit and query-event cleanup failed");
       }
-      for (const userId of localUserIds) {
-        try {
-          const { error } = await service.auth.admin.deleteUser(userId);
-          if (error) cleanupFailures.push(`local E2E user cleanup failed: ${error.message}`);
-        } catch (error) {
-          cleanupFailures.push(`local E2E user cleanup failed: ${error instanceof Error ? error.message : "unknown failure"}`);
-        }
+      const localUserArray = localUserIds.length
+        ? `array[${localUserIds.map(sqlLiteral).join(", ")}]::uuid[]`
+        : "array[]::uuid[]";
+      try {
+        runLocalSql(
+          testDatabaseUrl,
+          `delete from auth.users where id = any(${localUserArray});`,
+        );
+      } catch {
+        cleanupFailures.push("local E2E auth user cleanup failed");
       }
 
       const fixtureIds = {
@@ -688,9 +691,6 @@ test("staging proves listing, search, RLS, messaging, reporting and moderation p
         if (messages.error) cleanupFailures.push(`message fixture verification failed: ${messages.error.message}`);
         else if ((messages.count ?? 0) > 0) cleanupFailures.push("message fixture rows remain after local test teardown");
       }
-      const localUserArray = localUserIds.length
-        ? `array[${localUserIds.map(sqlLiteral).join(", ")}]::uuid[]`
-        : "array[]::uuid[]";
       try {
         const remainingAuthUsers = runLocalSql(
           testDatabaseUrl,
