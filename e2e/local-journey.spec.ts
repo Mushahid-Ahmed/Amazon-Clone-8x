@@ -113,8 +113,8 @@ test("local browser journey publishes, discovers, messages, reports and moderate
   const sellerNotes = `Phase 7 browser journey ${randomUUID()}`;
   const samsungNotes = `Phase 7 cross-brand fixture ${randomUUID()}`;
   const reportDetails = `Phase 7 UI report ${randomUUID()}`;
-  const buyerMessage = `Is this Motorola device available? ${randomUUID()}`;
-  const sellerReply = `Yes, it is available for inspection. ${randomUUID()}`;
+  const buyerMessage = "Is this Motorola device available for inspection?";
+  const sellerReply = "Yes, you can inspect it in person.";
   let assertionCount = 0;
   const check = <T,>(actual: T) => {
     assertionCount += 1;
