@@ -93,7 +93,12 @@ async function signIn(credentials: Credentials, config: AuthClientConfig): Promi
   const cookieHeader = [...cookieJar.entries()].map(([name, cookie]) => `${name}=${cookie.value}`).join("; ");
   const context = await playwrightRequest.newContext({
     baseURL: config.baseURL,
-    extraHTTPHeaders: { Cookie: cookieHeader },
+    extraHTTPHeaders: {
+      Cookie: cookieHeader,
+      ...(isLocalTarget
+        ? { "x-forwarded-for": `192.0.2.${(Number.parseInt(data.user.id.slice(0, 8), 16) % 254) + 1}` }
+        : {}),
+    },
   });
   return { context, user: data.user };
 }
@@ -102,6 +107,7 @@ async function uploadImage(
   context: APIRequestContext,
   color: { r: number; g: number; b: number },
   cleanupImages: string[],
+  finalize = true,
 ) {
   const image = await sharp({
     create: { width: 48, height: 48, channels: 3, background: color },
@@ -126,6 +132,10 @@ async function uploadImage(
     body: image,
   });
   expect(uploadResponse.ok).toBe(true);
+  if (!finalize) {
+    cleanupImages.push(signed.path);
+    return { path: signed.path, stagedPath: signed.path };
+  }
   const finalizeResponse = await context.post("/api/uploads/finalize", { data: { path: signed.path } });
   expect(finalizeResponse.status()).toBe(200);
   const finalized = await finalizeResponse.json() as { path: string };
@@ -392,11 +402,17 @@ test("staging proves listing, search, RLS, messaging, reporting and moderation p
 
     if (isLocalTarget && testDatabaseUrl) {
       const oldOrphan = await uploadImage(buyer.context, { r: 35, g: 90, b: 145 }, cleanupImages);
+      const oldQuarantine = await uploadImage(
+        seller.context,
+        { r: 90, g: 145, b: 35 },
+        cleanupImages,
+        false,
+      );
       const recentOrphan = await uploadImage(seller.context, { r: 145, g: 90, b: 35 }, cleanupImages);
       runLocalSql(testDatabaseUrl, `
         update storage.objects
         set created_at = now() - interval '2 hours'
-        where bucket_id = 'listing-uploads' and name = ${sqlLiteral(oldOrphan.stagedPath)};
+        where bucket_id = 'listing-uploads' and name = ${sqlLiteral(oldQuarantine.stagedPath)};
         update public.listing_image_fingerprints
         set created_at = now() - interval '48 hours'
         where storage_path = ${sqlLiteral(oldOrphan.path)} and listing_id is null;
@@ -413,6 +429,7 @@ test("staging proves listing, search, RLS, messaging, reporting and moderation p
       expect(reapData.quarantineDeleted).toBeGreaterThanOrEqual(1);
       expect(reapData.processedDeleted).toBeGreaterThanOrEqual(1);
       expect(reapData.fingerprintRowsDeleted).toBeGreaterThanOrEqual(1);
+      expect((await service.storage.from("listing-uploads").download(oldQuarantine.stagedPath)).error).toBeTruthy();
       expect((await service.storage.from("listing-uploads").download(oldOrphan.stagedPath)).error).toBeTruthy();
       expect((await service.storage.from("listing-images").download(oldOrphan.path)).error).toBeTruthy();
       expect((await service.storage.from("listing-uploads").download(recentOrphan.stagedPath)).error).toBeNull();
