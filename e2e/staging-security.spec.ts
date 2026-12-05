@@ -620,19 +620,19 @@ test("staging proves listing, search, RLS, messaging, reporting and moderation p
     if (isLocalTarget) {
       const { error: expiryUpdateError } = await service.from("listings")
         .update({ expires_at: new Date(Date.now() - 60_000).toISOString() })
-        .eq("id", ownListing.id);
+        .eq("id", samsungListing.id);
       expect(expiryUpdateError).toBeNull();
       const { data: expiredCount, error: expiryError } = await service.rpc("expire_active_listings");
       expect(expiryError).toBeNull();
       expect(expiredCount).toBe(1);
       const { data: expiredListing, error: expiredListingError } = await service
-        .from("listings").select("status").eq("id", ownListing.id).single();
+        .from("listings").select("status").eq("id", samsungListing.id).single();
       if (expiredListingError || !expiredListing) throw new Error("Could not load the expired listing.");
       expect(expiredListing.status).toBe("expired");
-      const expiredSearch = await buyer.context.get("/api/search?q=Motorola%20Edge%202022");
+      const expiredSearch = await buyer.context.get("/api/search?q=Samsung%20Galaxy%20S8");
       expect(expiredSearch.status()).toBe(200);
       const expiredResults = await expiredSearch.json() as { listings: { id: string }[] };
-      expect(expiredResults.listings.some(({ id }) => id === ownListing.id)).toBe(false);
+      expect(expiredResults.listings.some(({ id }) => id === samsungListing.id)).toBe(false);
     }
   } finally {
     const cleanupFailures: string[] = [];
