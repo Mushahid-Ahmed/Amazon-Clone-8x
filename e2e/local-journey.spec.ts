@@ -172,21 +172,16 @@ test("local browser journey publishes, discovers, messages, reports and moderate
         options: { emailRedirectTo: redirectTo, shouldCreateUser: false },
       });
       if (otpError) throw new Error(`Could not start the local ${role} email sign-in.`);
+      const mailboxUrl = new URL(`/api/v1/mailbox/${encodeURIComponent(email.split("@")[0])}`, localInboxUrl);
+      let messageId = "";
       await expect.poll(async () => {
-        const mailboxUrl = new URL(`/api/v1/mailbox/${encodeURIComponent(email.split("@")[0])}`, localInboxUrl);
         const mailboxResponse = await fetch(mailboxUrl);
-        if (!mailboxResponse.ok) return 0;
+        if (!mailboxResponse.ok) return "";
         const messages = await mailboxResponse.json() as Array<{ id: string }>;
-        if (messages[0]?.id) return messages[0].id;
-        return "";
+        messageId = messages[0]?.id ?? "";
+        return messageId;
       }, { timeout: 15_000, message: "The local Supabase email link should arrive in Inbucket." }).not.toBe("");
 
-      const mailboxUrl = new URL(`/api/v1/mailbox/${encodeURIComponent(email.split("@")[0])}`, localInboxUrl);
-      const mailboxResponse = await fetch(mailboxUrl);
-      if (!mailboxResponse.ok) throw new Error("Could not read the local Supabase email inbox.");
-      const messages = await mailboxResponse.json() as Array<{ id: string }>;
-      const messageId = messages[0]?.id;
-      if (!messageId) throw new Error("The local Supabase email link was not present in Inbucket.");
       const messageResponse = await fetch(new URL(`${mailboxUrl.pathname}/${encodeURIComponent(messageId)}`, localInboxUrl));
       if (!messageResponse.ok) throw new Error("Could not open the local Supabase email message.");
       const message = await messageResponse.json() as { text?: string; html?: string };
