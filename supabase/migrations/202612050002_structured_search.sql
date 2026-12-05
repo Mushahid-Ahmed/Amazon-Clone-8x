@@ -484,8 +484,8 @@ as $$
 $$;
 
 revoke all on function public.search_active_listings(
-  text, text, text, text, text[], text, text, text, text, integer, integer, boolean, integer, integer
+  text, text, text, text, text, text[], text, text, text, integer, integer, boolean, integer, integer
 ) from public;
 grant execute on function public.search_active_listings(
-  text, text, text, text, text[], text, text, text, text, integer, integer, boolean, integer, integer
+  text, text, text, text, text, text[], text, text, text, integer, integer, boolean, integer, integer
 ) to anon, authenticated;
