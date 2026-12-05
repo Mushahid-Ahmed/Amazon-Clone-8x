@@ -565,6 +565,8 @@ test("local browser journey publishes, discovers, messages, reports and moderate
     };
     try {
       runLocalSql(databaseUrl, `
+        begin;
+        alter table public.moderation_actions disable trigger moderation_actions_append_only;
         delete from public.moderation_actions
         where actor_id = any(${ids})
           or target_id = any(${listings})
@@ -572,7 +574,12 @@ test("local browser journey publishes, discovers, messages, reports and moderate
           or target_id = any(${reportArray});
         delete from public.listing_image_fingerprints
         where owner_id = any(${ids}) or storage_path = any(${paths});
+        alter table public.moderation_actions enable trigger moderation_actions_append_only;
+        commit;
       `);
+      check(runLocalSql(databaseUrl, `
+        select tgenabled from pg_trigger where tgname = 'moderation_actions_append_only';
+      `)).toBe("O");
     } catch (error) {
       cleanupFailures.push(`restricted fixture rows: ${error instanceof Error ? error.message : "unknown failure"}`);
     }
