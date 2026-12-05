@@ -1,10 +1,33 @@
 import { defineConfig, devices } from "@playwright/test";
 
-// BASE_URL targets a live deployment (e.g. the Vercel production URL) instead
-// of spawning the local dev server — same suite, tested where it ships.
-const baseURL = (process.env.BASE_URL ?? "http://127.0.0.1:3000").replace(/\/$/, "");
-const isLive = Boolean(process.env.BASE_URL)
-  || process.argv.some((argument) => argument.includes("staging-security.spec.ts"));
+const localTarget = process.env.TEST_TARGET === "local";
+const localAppURL = "http://127.0.0.1:3000";
+const localSupabaseURL = "http://127.0.0.1:54321";
+if (localTarget && (
+  process.env.STAGING_CONFIRM_NON_PRODUCTION !== "I_CONFIRM_STAGING_ONLY"
+  || process.env.LOCAL_SUPABASE_URL !== localSupabaseURL
+  || process.env.NEXT_PUBLIC_SUPABASE_URL !== localSupabaseURL
+  || process.env.NEXT_PUBLIC_SITE_URL !== localAppURL
+  || process.env.BASE_URL
+  || process.env.STAGING_BASE_URL
+)) {
+  throw new Error("TEST_TARGET=local only permits explicitly confirmed localhost app and Supabase URLs.");
+}
+
+const baseURL = localTarget
+  ? localAppURL
+  : (process.env.BASE_URL ?? localAppURL).replace(/\/$/, "");
+const isLive = !localTarget && (Boolean(process.env.BASE_URL)
+  || process.argv.some((argument) => argument.includes("staging-security.spec.ts")));
+const parserOnly = process.argv.some((argument) => argument.includes("search-parser.spec.ts"));
+const projects = localTarget
+  ? [{ name: "local", use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } } }]
+  : [
+    { name: "mobile", use: { ...devices["Desktop Chrome"], viewport: { width: 375, height: 812 } } },
+    { name: "tablet", use: { ...devices["Desktop Chrome"], viewport: { width: 768, height: 1024 } } },
+    { name: "laptop", use: { ...devices["Desktop Chrome"], viewport: { width: 1024, height: 768 } } },
+    { name: "desktop", use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } } },
+  ];
 
 export default defineConfig({
   testDir: "./e2e",
@@ -26,11 +49,15 @@ export default defineConfig({
     navigationTimeout: 60_000,
     storageState: { cookies: [], origins: [] },
   },
-  projects: [
-    { name: "mobile", use: { ...devices["Desktop Chrome"], viewport: { width: 375, height: 812 } } },
-    { name: "tablet", use: { ...devices["Desktop Chrome"], viewport: { width: 768, height: 1024 } } },
-    { name: "laptop", use: { ...devices["Desktop Chrome"], viewport: { width: 1024, height: 768 } } },
-    { name: "desktop", use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } } },
-  ],
-  webServer: isLive ? undefined : { command: "npm run dev -- --hostname 127.0.0.1", url: "http://127.0.0.1:3000", reuseExistingServer: !process.env.CI, timeout: 120_000 },
+  projects,
+  webServer: localTarget
+    ? {
+      command: "npm run start -- --hostname 127.0.0.1",
+      url: localAppURL,
+      reuseExistingServer: false,
+      timeout: 120_000,
+    }
+    : isLive || parserOnly
+      ? undefined
+      : { command: "npm run dev -- --hostname 127.0.0.1", url: localAppURL, reuseExistingServer: !process.env.CI, timeout: 120_000 },
 });

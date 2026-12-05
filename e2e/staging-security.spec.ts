@@ -1,13 +1,43 @@
 import { createHash, randomUUID } from "node:crypto";
+import { execFileSync } from "node:child_process";
 import { createServerClient } from "@supabase/ssr";
 import { createClient, type User } from "@supabase/supabase-js";
 import { Ratelimit } from "@upstash/ratelimit";
 import { Redis } from "@upstash/redis";
 import { expect, request as playwrightRequest, test, type APIRequestContext } from "@playwright/test";
 import sharp from "sharp";
+import { parseSearchQuery, type SearchAliases } from "../lib/search-parser";
 
 type Credentials = { email: string; password: string };
 type StagingUser = { context: APIRequestContext; user: User };
+type AuthClientConfig = { url: string; anonKey: string; baseURL: string };
+
+const isLocalTarget = process.env.TEST_TARGET === "local";
+const localSupabaseUrl = "http://127.0.0.1:54321";
+const localAppUrl = "http://127.0.0.1:3000";
+
+function validateLocalDatabaseUrl(databaseUrl: string | undefined): string {
+  if (!databaseUrl) throw new Error("Local test mode requires TEST_DATABASE_URL.");
+  const parsed = new URL(databaseUrl);
+  if (!["postgres:", "postgresql:"].includes(parsed.protocol)
+    || parsed.hostname !== "127.0.0.1"
+    || parsed.port !== "54322"
+    || parsed.pathname !== "/postgres"
+    || parsed.search
+    || parsed.hash) {
+    throw new Error("Local SQL test operations only permit the local Supabase postgres database.");
+  }
+  return databaseUrl;
+}
+
+function runLocalSql(databaseUrl: string, sql: string): void {
+  if (!isLocalTarget) throw new Error("Direct SQL is restricted to the local E2E target.");
+  execFileSync("psql", [databaseUrl, "-v", "ON_ERROR_STOP=1", "-c", sql], { stdio: "pipe" });
+}
+
+function sqlLiteral(value: string): string {
+  return `'${value.replace(/'/g, "''")}'`;
+}
 
 const stagingVariables = [
   "STAGING_BASE_URL",
@@ -30,11 +60,12 @@ const stagingVariables = [
 
 const missingStagingVariables = stagingVariables.filter((name) => !process.env[name]);
 
-async function signIn(credentials: Credentials): Promise<StagingUser> {
-  const supabaseUrl = process.env.STAGING_SUPABASE_URL!;
-  const anonKey = process.env.STAGING_SUPABASE_ANON_KEY!;
-  const cookieJar = new Map<string, { value: string; options: { httpOnly?: boolean; secure?: boolean; sameSite?: string } }>();
-  const supabase = createServerClient(supabaseUrl, anonKey, {
+async function signIn(credentials: Credentials, config: AuthClientConfig): Promise<StagingUser> {
+  const cookieJar = new Map<string, {
+    value: string;
+    options: { httpOnly?: boolean; secure?: boolean; sameSite?: boolean | "lax" | "strict" | "none" };
+  }>();
+  const supabase = createServerClient(config.url, config.anonKey, {
     cookieOptions: { httpOnly: true, secure: true, sameSite: "lax", path: "/" },
     cookies: {
       getAll: () => [...cookieJar.entries()].map(([name, cookie]) => ({ name, value: cookie.value })),
@@ -58,7 +89,7 @@ async function signIn(credentials: Credentials): Promise<StagingUser> {
   }
   const cookieHeader = [...cookieJar.entries()].map(([name, cookie]) => `${name}=${cookie.value}`).join("; ");
   const context = await playwrightRequest.newContext({
-    baseURL: process.env.STAGING_BASE_URL,
+    baseURL: config.baseURL,
     extraHTTPHeaders: { Cookie: cookieHeader },
   });
   return { context, user: data.user };
@@ -80,6 +111,11 @@ async function uploadImage(
   });
   expect(signResponse.status()).toBe(200);
   const signed = await signResponse.json() as { path: string; upload_url: string };
+  const uploadOrigin = new URL(signed.upload_url).origin;
+  const allowedUploadOrigin = isLocalTarget
+    ? localSupabaseUrl
+    : new URL(process.env.STAGING_SUPABASE_URL!).origin;
+  if (uploadOrigin !== allowedUploadOrigin) throw new Error("Signed upload URL escaped the configured test Supabase project.");
   cleanupImages.push(signed.path);
   const uploadResponse = await fetch(signed.upload_url, {
     method: "PUT",
@@ -124,56 +160,127 @@ async function createListing(
 }
 
 test("staging proves listing, search, RLS, messaging, reporting and moderation paths", async () => {
-  test.skip(
-    missingStagingVariables.length > 0,
-    `BLOCKED: missing staging configuration: ${missingStagingVariables.join(", ")}`,
-  );
-  test.skip(
-    process.env.STAGING_CONFIRM_NON_PRODUCTION !== "I_CONFIRM_STAGING_ONLY",
-    "BLOCKED: set STAGING_CONFIRM_NON_PRODUCTION=I_CONFIRM_STAGING_ONLY only for a dedicated non-production project.",
-  );
+  if (!isLocalTarget) {
+    test.skip(
+      missingStagingVariables.length > 0,
+      `BLOCKED: missing staging configuration: ${missingStagingVariables.join(", ")}`,
+    );
+    test.skip(
+      process.env.STAGING_CONFIRM_NON_PRODUCTION !== "I_CONFIRM_STAGING_ONLY",
+      "BLOCKED: set STAGING_CONFIRM_NON_PRODUCTION=I_CONFIRM_STAGING_ONLY only for a dedicated non-production project.",
+    );
+  } else {
+    if (process.env.STAGING_CONFIRM_NON_PRODUCTION !== "I_CONFIRM_STAGING_ONLY") {
+      throw new Error("Local test mode requires explicit non-production confirmation.");
+    }
+    if (process.env.LOCAL_SUPABASE_URL !== localSupabaseUrl
+      || process.env.NEXT_PUBLIC_SUPABASE_URL !== localSupabaseUrl
+      || process.env.NEXT_PUBLIC_SITE_URL !== localAppUrl
+      || process.env.STAGING_BASE_URL
+      || process.env.BASE_URL) {
+      throw new Error("Local mode only permits the exact 127.0.0.1 app and Supabase URLs.");
+    }
+  }
 
-  const stagingUrl = new URL(process.env.STAGING_SUPABASE_URL!);
-  if (stagingUrl.hostname !== `${process.env.STAGING_PROJECT_REF}.supabase.co`) {
+  const supabaseUrl = isLocalTarget ? localSupabaseUrl : process.env.STAGING_SUPABASE_URL!;
+  const anonKey = isLocalTarget
+    ? process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
+    : process.env.STAGING_SUPABASE_ANON_KEY!;
+  const serviceKey = isLocalTarget
+    ? process.env.SUPABASE_SERVICE_ROLE_KEY!
+    : process.env.STAGING_SUPABASE_SERVICE_ROLE_KEY!;
+  const baseURL = isLocalTarget ? localAppUrl : process.env.STAGING_BASE_URL!;
+  const testDatabaseUrl = isLocalTarget
+    ? validateLocalDatabaseUrl(process.env.TEST_DATABASE_URL)
+    : undefined;
+  if (isLocalTarget && (!anonKey || !serviceKey || !process.env.TEST_DATABASE_URL || !process.env.CRON_SECRET)) {
+    throw new Error("Local mode requires local Supabase keys, TEST_DATABASE_URL and CRON_SECRET.");
+  }
+  const stagingUrl = new URL(supabaseUrl);
+  if (!isLocalTarget && stagingUrl.hostname !== `${process.env.STAGING_PROJECT_REF}.supabase.co`) {
     throw new Error("STAGING_PROJECT_REF does not match STAGING_SUPABASE_URL.");
   }
-  const baseUrl = new URL(process.env.STAGING_BASE_URL!);
-  if (baseUrl.protocol !== "https:" || !baseUrl.hostname.endsWith(".vercel.app")) {
+  const baseUrl = new URL(baseURL);
+  if (isLocalTarget) {
+    if (baseUrl.href !== `${localAppUrl}/`) throw new Error("Local app URL must be exactly http://127.0.0.1:3000.");
+  } else if (baseUrl.protocol !== "https:" || !baseUrl.hostname.endsWith(".vercel.app")) {
     throw new Error("STAGING_BASE_URL must be an HTTPS Vercel preview URL, not a production custom domain.");
   }
 
   const service = createClient(
-    process.env.STAGING_SUPABASE_URL!,
-    process.env.STAGING_SUPABASE_SERVICE_ROLE_KEY!,
+    supabaseUrl,
+    serviceKey,
     { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } },
   );
+  const authConfig: AuthClientConfig = { url: supabaseUrl, anonKey, baseURL };
   const users: StagingUser[] = [];
+  const localUserIds: string[] = [];
   const listings: { id: string; imagePath: string; stagedPath: string }[] = [];
   let conversationId: string | undefined;
   let buyerAccountBaseline: { id: string; status: string; sellerStatus: string | null } | undefined;
   let buyerBanAttempted = false;
   const cleanupImages: string[] = [];
+  const createLocalUser = async (
+    role: string,
+    phoneVerified: boolean,
+    grantAdmin = false,
+  ): Promise<StagingUser> => {
+    const email = `e2e-${role}-${randomUUID()}@example.test`;
+    const password = `${randomUUID()}Aa1!`;
+    const phone = `+92300${randomUUID().replace(/\D/g, "").slice(0, 7)}`;
+    const { data, error } = await service.auth.admin.createUser({
+      email,
+      password,
+      email_confirm: true,
+      phone,
+      phone_confirm: phoneVerified,
+      user_metadata: { display_name: `E2E ${role}` },
+    });
+    if (error || !data.user) throw new Error(`Could not create local E2E ${role} account.`);
+    localUserIds.push(data.user.id);
+
+    const { error: profileError } = await service.from("profiles")
+      .update({
+        display_name: `E2E ${role}`,
+        phone_verified_at: phoneVerified ? new Date().toISOString() : null,
+      })
+      .eq("id", data.user.id);
+    if (profileError) throw new Error(`Could not initialize the local E2E ${role} profile.`);
+    if (grantAdmin) {
+      const { error: adminError } = await service.from("admin_users").insert({ user_id: data.user.id });
+      if (adminError) throw new Error("Could not grant the local E2E administrator fixture.");
+    }
+    return signIn({ email, password }, authConfig);
+  };
 
   try {
-    const buyer = await signIn({
-      email: process.env.STAGING_USER_A_EMAIL!,
-      password: process.env.STAGING_USER_A_PASSWORD!,
-    });
+    const buyer = isLocalTarget
+      ? await createLocalUser("buyer", true)
+      : await signIn({
+        email: process.env.STAGING_USER_A_EMAIL!,
+        password: process.env.STAGING_USER_A_PASSWORD!,
+      }, authConfig);
     users.push(buyer);
-    const seller = await signIn({
-      email: process.env.STAGING_USER_B_EMAIL!,
-      password: process.env.STAGING_USER_B_PASSWORD!,
-    });
+    const seller = isLocalTarget
+      ? await createLocalUser("seller", true)
+      : await signIn({
+        email: process.env.STAGING_USER_B_EMAIL!,
+        password: process.env.STAGING_USER_B_PASSWORD!,
+      }, authConfig);
     users.push(seller);
-    const unverified = await signIn({
-      email: process.env.STAGING_UNVERIFIED_EMAIL!,
-      password: process.env.STAGING_UNVERIFIED_PASSWORD!,
-    });
+    const unverified = isLocalTarget
+      ? await createLocalUser("unverified", false)
+      : await signIn({
+        email: process.env.STAGING_UNVERIFIED_EMAIL!,
+        password: process.env.STAGING_UNVERIFIED_PASSWORD!,
+      }, authConfig);
     users.push(unverified);
-    const admin = await signIn({
-      email: process.env.STAGING_ADMIN_EMAIL!,
-      password: process.env.STAGING_ADMIN_PASSWORD!,
-    });
+    const admin = isLocalTarget
+      ? await createLocalUser("admin", true, true)
+      : await signIn({
+        email: process.env.STAGING_ADMIN_EMAIL!,
+        password: process.env.STAGING_ADMIN_PASSWORD!,
+      }, authConfig);
     users.push(admin);
     expect(buyer.user.phone_confirmed_at).toBeTruthy();
     expect(seller.user.phone_confirmed_at).toBeTruthy();
@@ -192,8 +299,8 @@ test("staging proves listing, search, RLS, messaging, reporting and moderation p
       .select("account_status").eq("id", buyer.user.id).single();
     const { data: buyerSellerProfile, error: buyerSellerError } = await service.from("seller_profiles")
       .select("status").eq("user_id", buyer.user.id).maybeSingle();
-    expect(buyerProfileError).toBeNull();
-    expect(buyerSellerError).toBeNull();
+    if (buyerProfileError || !buyerProfile) throw new Error("Could not load the local buyer profile.");
+    if (buyerSellerError) throw new Error("Could not load the local buyer seller profile.");
     expect(buyerProfile.account_status).toBe("active");
     expect(buyerSellerProfile?.status).toBe("pending");
     buyerAccountBaseline = {
@@ -237,12 +344,76 @@ test("staging proves listing, search, RLS, messaging, reporting and moderation p
 
     const ownListing = await createListing(buyer.context, "Edge 2022", { r: 210, g: 40, b: 40 }, cleanupImages);
     listings.push(ownListing);
-    const samsungListing = await createListing(buyer.context, "Galaxy S8", { r: 40, g: 210, b: 40 }, cleanupImages);
+    const samsungListing = await createListing(seller.context, "Galaxy S8", { r: 40, g: 210, b: 40 }, cleanupImages);
     listings.push(samsungListing);
     const infinixListing = await createListing(buyer.context, "Hot 30", { r: 40, g: 40, b: 210 }, cleanupImages);
     listings.push(infinixListing);
-    const sellerListing = await createListing(seller.context, "Galaxy S9", { r: 210, g: 210, b: 40 }, cleanupImages);
-    listings.push(sellerListing);
+    const draftListing = await createListing(seller.context, "Galaxy S9", { r: 210, g: 210, b: 40 }, cleanupImages);
+    listings.push(draftListing);
+    const { error: draftError } = await service.from("listings")
+      .update({ status: "draft" }).eq("id", draftListing.id);
+    expect(draftError).toBeNull();
+
+    const stolenImageListing = await seller.context.post("/api/listings", {
+      data: {
+        brand: "Samsung",
+        model: "Galaxy S8",
+        category: "Phones",
+        subcategory: "Smartphone",
+        condition: "Good",
+        price_pkr: 25000,
+        city: "Karachi",
+        area: "Staging test area",
+        pta_status: "Unknown",
+        images: [ownListing.imagePath],
+      },
+    });
+    expect(stolenImageListing.status()).toBe(400);
+
+    const health = await buyer.context.get("/api/health");
+    const healthData = await health.json() as {
+      status: string; database: string; rateLimit: string; storage: string;
+    };
+    expect(health.status()).toBe(200);
+    expect(healthData).toEqual({
+      status: "ok",
+      database: "up",
+      rateLimit: "memory",
+      storage: "up",
+    });
+
+    if (isLocalTarget && testDatabaseUrl) {
+      const oldOrphan = await uploadImage(buyer.context, { r: 35, g: 90, b: 145 }, cleanupImages);
+      const recentOrphan = await uploadImage(seller.context, { r: 145, g: 90, b: 35 }, cleanupImages);
+      runLocalSql(testDatabaseUrl, `
+        update storage.objects
+        set created_at = now() - interval '2 hours'
+        where bucket_id = 'listing-uploads' and name = ${sqlLiteral(oldOrphan.stagedPath)};
+        update public.listing_image_fingerprints
+        set created_at = now() - interval '48 hours'
+        where storage_path = ${sqlLiteral(oldOrphan.path)} and listing_id is null;
+      `);
+      const unauthorizedReap = await buyer.context.get("/api/cron/reap-uploads");
+      expect(unauthorizedReap.status()).toBe(401);
+      const reap = await buyer.context.get("/api/cron/reap-uploads", {
+        headers: { Authorization: `Bearer ${process.env.CRON_SECRET}` },
+      });
+      expect(reap.status()).toBe(200);
+      const reapData = await reap.json() as {
+        quarantineDeleted: number; processedDeleted: number; fingerprintRowsDeleted: number;
+      };
+      expect(reapData.quarantineDeleted).toBeGreaterThanOrEqual(1);
+      expect(reapData.processedDeleted).toBeGreaterThanOrEqual(1);
+      expect(reapData.fingerprintRowsDeleted).toBeGreaterThanOrEqual(1);
+      expect((await service.storage.from("listing-uploads").download(oldOrphan.stagedPath)).error).toBeTruthy();
+      expect((await service.storage.from("listing-images").download(oldOrphan.path)).error).toBeTruthy();
+      expect((await service.storage.from("listing-uploads").download(recentOrphan.stagedPath)).error).toBeNull();
+      expect((await service.storage.from("listing-images").download(recentOrphan.path)).error).toBeNull();
+      const { data: retainedFingerprint, error: retainedFingerprintError } = await service
+        .from("listing_image_fingerprints").select("id").eq("storage_path", recentOrphan.path).single();
+      expect(retainedFingerprintError).toBeNull();
+      expect(retainedFingerprint).toBeTruthy();
+    }
 
     const storedImage = await service.storage.from("listing-images").download(ownListing.imagePath);
     expect(storedImage.error).toBeNull();
@@ -261,7 +432,8 @@ test("staging proves listing, search, RLS, messaging, reporting and moderation p
     });
     expect(nonAdminAction.status()).toBe(403);
 
-    for (const listing of listings) {
+    const publishedListings = listings.filter(({ id }) => id !== draftListing.id);
+    for (const listing of publishedListings) {
       const approval = await admin.context.post("/api/admin/actions", {
         data: { action: "approve_listing", target_id: listing.id, reason: "Staging-only acceptance run." },
       });
@@ -270,10 +442,10 @@ test("staging proves listing, search, RLS, messaging, reporting and moderation p
 
     const { data: actionRows, error: actionError } = await service.from("moderation_actions")
       .select("id,target_id,action,reason")
-      .in("target_id", listings.map(({ id }) => id))
+      .in("target_id", publishedListings.map(({ id }) => id))
       .eq("action", "approve_listing");
     expect(actionError).toBeNull();
-    expect(actionRows).toHaveLength(listings.length);
+    expect(actionRows).toHaveLength(publishedListings.length);
 
     const motorolaResponse = await buyer.context.get("/api/search?q=Motorola%20Edge%202022");
     expect(motorolaResponse.status()).toBe(200);
@@ -290,6 +462,22 @@ test("staging proves listing, search, RLS, messaging, reporting and moderation p
     expect(infinixResponse.status()).toBe(200);
     const infinix = await infinixResponse.json() as { listings: { id: string; brand: string }[] };
     expect(infinix.listings.map(({ id }) => id)).toEqual([infinixListing.id]);
+    const { data: aliasData, error: aliasError } = await service.rpc("get_search_aliases");
+    expect(aliasError).toBeNull();
+    const aliases = aliasData as SearchAliases;
+    for (const [input, expectedBrand, expectedModel] of [
+      ["iphone13 128", "Apple", "iPhone 13"],
+      ["s23 ultra", "Samsung", "Galaxy S23 Ultra"],
+      ["redmi note 12", "Redmi", "Redmi Note 12"],
+      ["hot 30", "Infinix", "Infinix Hot 30"],
+      ["pixel 8 pro", "Google", "Pixel 8 Pro"],
+      ["m15 5g", "Samsung", "Galaxy M15 5G"],
+    ]) {
+      const parsed = parseSearchQuery(input, aliases);
+      expect(parsed.filters.brand).toBe(expectedBrand);
+      expect(parsed.filters.model).toBe(expectedModel);
+    }
+    expect(parseSearchQuery("iphone13 128", aliases).filters.variantTerms).toEqual(["128"]);
     expect((await buyer.context.get(`/api/search?q=${"x".repeat(10_000)}`)).status()).toBe(400);
     expect((await buyer.context.get("/api/search?q=%00")).status()).toBe(400);
     expect((await buyer.context.get("/api/search?q=Motorola&unknown=1")).status()).toBe(400);
@@ -305,7 +493,7 @@ test("staging proves listing, search, RLS, messaging, reporting and moderation p
     expect(publicPayload).not.toContain("imei");
 
     const report = await buyer.context.post("/api/reports", {
-      data: { listing_id: sellerListing.id, reason: "incorrect_information", details: "Staging-only report check." },
+      data: { listing_id: samsungListing.id, reason: "incorrect_information", details: "Staging-only report check." },
     });
     expect(report.status()).toBe(201);
     const reportId = (await report.json() as { id: string }).id;
@@ -315,7 +503,7 @@ test("staging proves listing, search, RLS, messaging, reporting and moderation p
     expect(resolveReport.status()).toBe(200);
     const { data: reviewedReport, error: reviewedReportError } = await service.from("reports")
       .select("status").eq("id", reportId).single();
-    expect(reviewedReportError).toBeNull();
+    if (reviewedReportError || !reviewedReport) throw new Error("Could not load the moderated report.");
     expect(reviewedReport.status).toBe("reviewed");
     const { data: reportAudit, error: reportAuditError } = await service.from("moderation_actions")
       .select("id").eq("target_type", "report").eq("target_id", reportId).eq("action", "resolve_report");
@@ -323,7 +511,7 @@ test("staging proves listing, search, RLS, messaging, reporting and moderation p
     expect(reportAudit).toHaveLength(1);
 
     const conversation = await buyer.context.post("/api/conversations", {
-      data: { listing_id: sellerListing.id },
+      data: { listing_id: samsungListing.id },
     });
     expect(conversation.status()).toBe(201);
     conversationId = (await conversation.json() as { conversation_id: string }).conversation_id;
@@ -341,27 +529,29 @@ test("staging proves listing, search, RLS, messaging, reporting and moderation p
     });
     expect(thirdPartyWrite.status()).toBe(404);
 
-    for (let index = 1; index < 12; index += 1) {
-      const allowedMessage = await buyer.context.post(`/api/conversations/${conversationId}/messages`, {
-        data: { body: `Staging message rate positive control ${index}.` },
+    if (!isLocalTarget) {
+      for (let index = 1; index < 12; index += 1) {
+        const allowedMessage = await buyer.context.post(`/api/conversations/${conversationId}/messages`, {
+          data: { body: `Staging message rate positive control ${index}.` },
+        });
+        expect(allowedMessage.status()).toBe(201);
+      }
+      const blockedMessage = await buyer.context.post(`/api/conversations/${conversationId}/messages`, {
+        data: { body: "This thirteenth message must be rate limited." },
       });
-      expect(allowedMessage.status()).toBe(201);
-    }
-    const blockedMessage = await buyer.context.post(`/api/conversations/${conversationId}/messages`, {
-      data: { body: "This thirteenth message must be rate limited." },
-    });
-    expect(blockedMessage.status()).toBe(429);
+      expect(blockedMessage.status()).toBe(429);
 
-    const limiter = new Ratelimit({
-      redis: Redis.fromEnv(),
-      limiter: Ratelimit.fixedWindow(2, "60 s"),
-      prefix: "techdrop:rate-limit",
-    });
-    for (const identifier of [`staging-ip:${randomUUID()}`, `staging-user:${randomUUID()}`]) {
-      const key = createHash("sha256").update(identifier).digest("hex");
-      expect((await limiter.limit(key)).success).toBe(true);
-      expect((await limiter.limit(key)).success).toBe(true);
-      expect((await limiter.limit(key)).success).toBe(false);
+      const limiter = new Ratelimit({
+        redis: Redis.fromEnv(),
+        limiter: Ratelimit.fixedWindow(2, "60 s"),
+        prefix: "techdrop:rate-limit",
+      });
+      for (const identifier of [`staging-ip:${randomUUID()}`, `staging-user:${randomUUID()}`]) {
+        const key = createHash("sha256").update(identifier).digest("hex");
+        expect((await limiter.limit(key)).success).toBe(true);
+        expect((await limiter.limit(key)).success).toBe(true);
+        expect((await limiter.limit(key)).success).toBe(false);
+      }
     }
 
     buyerBanAttempted = true;
@@ -390,12 +580,30 @@ test("staging proves listing, search, RLS, messaging, reporting and moderation p
     expect(unban.status()).toBe(200);
     const { data: restoredProfile, error: restoredProfileError } = await service.from("profiles")
       .select("account_status").eq("id", buyer.user.id).single();
-    expect(restoredProfileError).toBeNull();
+    if (restoredProfileError || !restoredProfile) throw new Error("Could not verify the restored buyer profile.");
     expect(restoredProfile.account_status).toBe(buyerAccountBaseline.status);
     const { data: banAudit, error: banAuditError } = await service.from("moderation_actions")
       .select("action").eq("target_type", "user").eq("target_id", buyer.user.id);
-    expect(banAuditError).toBeNull();
+    if (banAuditError || !banAudit) throw new Error("Could not load buyer moderation audit actions.");
     expect(banAudit.map(({ action }) => action)).toEqual(expect.arrayContaining(["ban_user", "unban_user"]));
+
+    if (isLocalTarget) {
+      const { error: expiryUpdateError } = await service.from("listings")
+        .update({ expires_at: new Date(Date.now() - 60_000).toISOString() })
+        .eq("id", ownListing.id);
+      expect(expiryUpdateError).toBeNull();
+      const { data: expiredCount, error: expiryError } = await service.rpc("expire_active_listings");
+      expect(expiryError).toBeNull();
+      expect(expiredCount).toBe(1);
+      const { data: expiredListing, error: expiredListingError } = await service
+        .from("listings").select("status").eq("id", ownListing.id).single();
+      if (expiredListingError || !expiredListing) throw new Error("Could not load the expired listing.");
+      expect(expiredListing.status).toBe("expired");
+      const expiredSearch = await buyer.context.get("/api/search?q=Motorola%20Edge%202022");
+      expect(expiredSearch.status()).toBe(200);
+      const expiredResults = await expiredSearch.json() as { listings: { id: string }[] };
+      expect(expiredResults.listings.some(({ id }) => id === ownListing.id)).toBe(false);
+    }
   } finally {
     const cleanupFailures: string[] = [];
     const checkCleanup = async (
@@ -435,6 +643,54 @@ test("staging proves listing, search, RLS, messaging, reporting and moderation p
       }
     }
     for (const user of users) await user.context.dispose();
+    if (isLocalTarget && testDatabaseUrl) {
+      try {
+        runLocalSql(testDatabaseUrl, "truncate table public.moderation_actions, public.query_events;");
+      } catch {
+        cleanupFailures.push("local audit and query-event cleanup failed");
+      }
+      for (const userId of localUserIds) {
+        try {
+          const { error } = await service.auth.admin.deleteUser(userId);
+          if (error) cleanupFailures.push(`local E2E user cleanup failed: ${error.message}`);
+        } catch (error) {
+          cleanupFailures.push(`local E2E user cleanup failed: ${error instanceof Error ? error.message : "unknown failure"}`);
+        }
+      }
+
+      const fixtureIds = {
+        profiles: await service.from("profiles").select("id", { count: "exact", head: true }).in("id", localUserIds),
+        sellerProfiles: await service.from("seller_profiles")
+          .select("user_id", { count: "exact", head: true }).in("user_id", localUserIds),
+        listings: await service.from("listings").select("id", { count: "exact", head: true }).in("id", listings.map(({ id }) => id)),
+        reports: await service.from("reports").select("id", { count: "exact", head: true }).in("reporter_id", localUserIds),
+        listingEvents: await service.from("listing_events")
+          .select("id", { count: "exact", head: true }).in("listing_id", listings.map(({ id }) => id)),
+        fingerprints: await service.from("listing_image_fingerprints")
+          .select("id", { count: "exact", head: true }).in("owner_id", localUserIds),
+        moderation: await service.from("moderation_actions").select("id", { count: "exact", head: true }),
+        queryEvents: await service.from("query_events").select("id", { count: "exact", head: true }),
+      };
+      for (const [table, result] of Object.entries(fixtureIds)) {
+        if (result.error) cleanupFailures.push(`${table} fixture verification failed: ${result.error.message}`);
+        else if ((result.count ?? 0) > 0) cleanupFailures.push(`${table} fixture rows remain after local test teardown`);
+      }
+      if (conversationId) {
+        const [conversations, messages] = await Promise.all([
+          service.from("conversations").select("id", { count: "exact", head: true }).eq("id", conversationId),
+          service.from("messages").select("id", { count: "exact", head: true }).eq("conversation_id", conversationId),
+        ]);
+        if (conversations.error) cleanupFailures.push(`conversation fixture verification failed: ${conversations.error.message}`);
+        else if ((conversations.count ?? 0) > 0) cleanupFailures.push("conversation fixture row remains after local test teardown");
+        if (messages.error) cleanupFailures.push(`message fixture verification failed: ${messages.error.message}`);
+        else if ((messages.count ?? 0) > 0) cleanupFailures.push("message fixture rows remain after local test teardown");
+      }
+      for (const userId of localUserIds) {
+        const { data, error } = await service.auth.admin.getUserById(userId);
+        if (error) cleanupFailures.push(`local E2E user verification failed: ${error.message}`);
+        else if (data.user) cleanupFailures.push("local E2E auth users remain after teardown");
+      }
+    }
     if (cleanupFailures.length) throw new Error(`Staging fixture cleanup failed: ${cleanupFailures.join("; ")}`);
   }
 });

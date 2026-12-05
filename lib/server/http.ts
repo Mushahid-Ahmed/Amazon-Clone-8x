@@ -119,6 +119,34 @@ export function parseQuery<T>(schema: ZodType<T>, url: string): T {
 const distributedLimiters = new Map<string, Ratelimit>();
 const buckets = new Map<string, { count: number; resetAt: number }>();
 
+const LOCAL_SUPABASE_URL = "http://127.0.0.1:54321";
+
+function localTestMayUseMemoryLimiter(): boolean {
+  return process.env.NODE_ENV === "production"
+    && process.env.TEST_TARGET === "local"
+    && process.env.LOCAL_SUPABASE_URL === LOCAL_SUPABASE_URL
+    && process.env.ALLOW_LOCAL_MEMORY_RATE_LIMIT === "I_CONFIRM_LOCAL_ONLY";
+}
+
+type RateLimitClient = {
+  limit: (identifier: string) => Promise<{ success: boolean }>;
+};
+
+export async function enforceRateLimit(
+  limiter: RateLimitClient,
+  identifier: string,
+): Promise<void> {
+  let result: { success: boolean };
+  try {
+    result = await limiter.limit(identifier);
+  } catch {
+    throw new ApiError(503, "SHARED_RATE_LIMIT_UNAVAILABLE", "This action is temporarily unavailable.");
+  }
+  if (!result.success) {
+    throw new ApiError(429, "RATE_LIMITED", "Too many requests. Please slow down and try again.");
+  }
+}
+
 function getDistributedLimiter(limit: number, windowMs: number): Ratelimit | null {
   const url = process.env.UPSTASH_REDIS_REST_URL;
   const token = process.env.UPSTASH_REDIS_REST_TOKEN;
@@ -146,19 +174,11 @@ export async function rateLimit(key: string, limit: number, windowMs: number): P
   }
   if (limiter) {
     const identifier = createHash("sha256").update(key).digest("hex");
-    let result: Awaited<ReturnType<Ratelimit["limit"]>>;
-    try {
-      result = await limiter.limit(identifier);
-    } catch {
-      throw new ApiError(503, "SHARED_RATE_LIMIT_UNAVAILABLE", "This action is temporarily unavailable.");
-    }
-    if (!result.success) {
-      throw new ApiError(429, "RATE_LIMITED", "Too many requests. Please slow down and try again.");
-    }
+    await enforceRateLimit(limiter, identifier);
     return;
   }
 
-  if (process.env.NODE_ENV === "production") {
+  if (process.env.NODE_ENV === "production" && !localTestMayUseMemoryLimiter()) {
     throw new ApiError(503, "SHARED_RATE_LIMIT_UNAVAILABLE", "This action is temporarily unavailable.");
   }
 
@@ -174,6 +194,24 @@ export async function rateLimit(key: string, limit: number, windowMs: number): P
   }
   if (bucket.count > limit) {
     throw new ApiError(429, "RATE_LIMITED", "Too many requests. Please slow down and try again.");
+  }
+}
+
+export function rateLimitHealthMode(): "distributed" | "memory" | "disabled" {
+  if (process.env.UPSTASH_REDIS_REST_URL && process.env.UPSTASH_REDIS_REST_TOKEN) return "distributed";
+  return process.env.NODE_ENV !== "production" || localTestMayUseMemoryLimiter()
+    ? "memory"
+    : "disabled";
+}
+
+export async function checkRateLimitStore(): Promise<"distributed" | "memory" | "disabled"> {
+  const mode = rateLimitHealthMode();
+  if (mode !== "distributed") return mode;
+  try {
+    await Redis.fromEnv().ping();
+    return "distributed";
+  } catch {
+    return "disabled";
   }
 }
 

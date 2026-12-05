@@ -206,6 +206,15 @@ export function parseSearchQuery(
       if (tokenIndex !== undefined) consumed.add(tokenIndex);
     }
   }
+  if (modelMatch) {
+    const bareMemoryPattern = /\b(?:32|64|128|256|512|1024|2048)\b(?!\s*(?:gb|tb|mb))/g;
+    for (const match of remainingForVariants.matchAll(bareMemoryPattern)) {
+      variantTerms.push(match[0]);
+      const start = remainingForVariants.slice(0, match.index).trim().split(/\s+/).filter(Boolean).length;
+      const tokenIndex = remainingTokens[start]?.index;
+      if (tokenIndex !== undefined) consumed.add(tokenIndex);
+    }
+  }
 
   const prepositionIndex = tokens.indexOf("in");
   let area: string | undefined;

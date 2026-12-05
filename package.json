@@ -12,6 +12,8 @@
     "test:e2e": "playwright test",
     "test:a11y": "playwright test --grep accessibility",
     "test:staging-security": "playwright test e2e/staging-security.spec.ts",
+    "test:marketplace-local": "playwright test e2e/staging-security.spec.ts --reporter=list",
+    "test:unit": "tsx --test tests/*.test.ts",
     "security:client-bundle": "node scripts/check-client-secrets.mjs"
   },
   "dependencies": {
@@ -40,6 +42,7 @@
     "eslint-config-next": "^16.5.0",
     "postcss": "^8.4.49",
     "tailwindcss": "^4.1.0",
+    "tsx": "^4.23.15",
     "typescript": "^5.7.2"
   },
   "overrides": {

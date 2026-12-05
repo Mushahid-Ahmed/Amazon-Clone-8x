@@ -89,3 +89,51 @@ test("normalizes Urdu city aliases while preserving the canonical city filter", 
   expect(parsed.filters.subcategory).toBe("Keyboard");
   expect(parsed.filters.category).toBe("Accessories");
 });
+
+test("recognizes compact iPhone queries with a bare storage-size filter", () => {
+  const parsed = parseSearchQuery("iphone13 128", {
+    ...aliases,
+    brands: [...aliases.brands, { alias: "iphone", brand: "Apple" }],
+    models: [...aliases.models, { alias: "iphone13", brand: "Apple", model: "iPhone 13" }],
+  });
+
+  expect(parsed.filters.brand).toBe("Apple");
+  expect(parsed.filters.model).toBe("iPhone 13");
+  expect(parsed.filters.variantTerms).toEqual(["128"]);
+  expect(parsed.searchText).toBe("");
+});
+
+test("resolves the Phase 6 popular phone aliases to a model and brand", () => {
+  const phaseSixAliases: SearchAliases = {
+    ...aliases,
+    brands: [
+      ...aliases.brands,
+      { alias: "samsung", brand: "Samsung" },
+      { alias: "redmi", brand: "Redmi" },
+      { alias: "infinix", brand: "Infinix" },
+      { alias: "google", brand: "Google" },
+    ],
+    models: [
+      ...aliases.models,
+      { alias: "s23 ultra", brand: "Samsung", model: "Galaxy S23 Ultra" },
+      { alias: "redmi note 12", brand: "Redmi", model: "Redmi Note 12" },
+      { alias: "hot 30", brand: "Infinix", model: "Infinix Hot 30" },
+      { alias: "pixel 8 pro", brand: "Google", model: "Pixel 8 Pro" },
+      { alias: "m15 5g", brand: "Samsung", model: "Galaxy M15 5G" },
+    ],
+  };
+  const cases = [
+    ["s23 ultra", "Samsung", "Galaxy S23 Ultra"],
+    ["redmi note 12", "Redmi", "Redmi Note 12"],
+    ["hot 30", "Infinix", "Infinix Hot 30"],
+    ["pixel 8 pro", "Google", "Pixel 8 Pro"],
+    ["m15 5g", "Samsung", "Galaxy M15 5G"],
+  ] as const;
+
+  for (const [input, brand, model] of cases) {
+    const parsed = parseSearchQuery(input, phaseSixAliases);
+    expect(parsed.filters.brand).toBe(brand);
+    expect(parsed.filters.model).toBe(model);
+    expect(parsed.searchText).toBe("");
+  }
+});

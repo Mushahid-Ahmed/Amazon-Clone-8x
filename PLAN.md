@@ -228,3 +228,40 @@ unverified; this is not launch-ready.
 | Lint, TypeScript, build, client-bundle scan, accessibility and browser E2E | Passed in Linux CI | [Marketplace quality run 47503242581](https://github.com/Mushahid-Ahmed/Amazon-Clone-8x/actions/runs/47503242581), commit `c48c9ec56e6acf2814e208b8d671b8278b9f1771` | Windows build remains blocked by Application Control; the Linux run is authoritative for build/E2E. |
 | Staging-backed database, auth, upload, RLS and rate-limit suite | Blocked / skipped | Local staging run: four test instances skipped; optional CI job not enabled | No staging project, test accounts, Turnstile or Upstash credentials are configured. |
 | Backup/restore, performance, monitoring, legal review and production provenance | Not measured | No production resources or measurements are available | Launch gate remains closed; no production DB changes or deployment. |
+
+## Phase 6 — local database-backed marketplace proof
+
+1. Pin the Supabase CLI and configure a clean local stack with persistent seed
+   loading disabled. Apply all migrations from scratch and run SQL assertions
+   for RLS/policies, fixed `search_path` on `SECURITY DEFINER` functions,
+   storage buckets and reference taxonomy counts. The reference catalog is
+   device taxonomy only; it creates no listings or seller accounts.
+2. Run the application as a production build against the exact local Supabase
+   addresses. `TEST_TARGET=local` requires an explicit confirmation, rejects
+   non-local app/Auth/database URLs, and enables an in-memory limiter only in
+   that isolated local mode. Hosted staging still uses its existing guards.
+3. Use only ephemeral `e2e-` Auth accounts and listings. Cover verified and
+   unverified publishing, owner/RLS isolation, image ownership and metadata
+   stripping, database alias parsing, brand-isolated search, report/admin
+   actions, chat, expiry, health status and authorized orphan-image cleanup.
+   Clean temporary rows and media in `finally`, then verify zero fixture rows.
+   Local-only teardown clears append-only moderation and query-event rows from
+   the disposable test database; it never runs against hosted targets.
+4. Report database, build and browser evidence only from the actual
+   `database` and `marketplace-local` workflow runs. No hosted Supabase,
+   Turnstile, Upstash or Vercel secrets are needed for these local jobs.
+
+Implementation checkpoint: local Supabase configuration, the reference device
+catalog migration, SQL invariant checks, CI jobs, strict local Playwright
+target, ephemeral fixture setup/cleanup, health reporting, guarded upload
+reaper and parser acceptance cases are implemented. The keyboard parser case
+found and fixed duplicate extraction of a storage number. Local checks pass:
+`npm run lint`, `npx tsc --noEmit`, and `npm run test:unit` (4/4); parser
+acceptance tests pass (8/8), and Playwright lists exactly one local test
+without running it. The Supabase stack and migrations have not been executed
+here because Docker is unavailable. The production build and browser suite
+could not run on this Windows host: Application Control blocks
+`@tailwindcss/oxide-win32-x64-msvc`. The Phase 6 GitHub Actions jobs have not
+yet run, so migration, SQL, health integration, storage cleanup and fixture
+teardown remain unproven. No production database, deployment or hosted
+provider has been changed; launch readiness is not claimed.

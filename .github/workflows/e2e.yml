@@ -17,6 +17,7 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npx tsc --noEmit
+      - run: npm run test:unit
       - run: npm run build
         env:
           SUPABASE_SERVICE_ROLE_KEY: techdrop-ci-sentinel-service-role
@@ -53,6 +54,7 @@ jobs:
       STAGING_ADMIN_PASSWORD: ${{ secrets.STAGING_ADMIN_PASSWORD }}
       UPSTASH_REDIS_REST_URL: ${{ secrets.UPSTASH_REDIS_REST_URL }}
       UPSTASH_REDIS_REST_TOKEN: ${{ secrets.UPSTASH_REDIS_REST_TOKEN }}
+      TEST_TARGET: staging
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -62,3 +64,91 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       - run: npm run test:staging-security
+
+  database:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 2.122.1
+      - run: sudo apt-get update && sudo apt-get install -y postgresql-client
+      - name: Apply migrations and check database invariants
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/phase6-evidence"
+          supabase --version | tee "$RUNNER_TEMP/phase6-evidence/supabase-cli-version.txt"
+          supabase start 2>&1 | tee "$RUNNER_TEMP/phase6-evidence/supabase-start.log"
+          supabase db reset 2>&1 | tee "$RUNNER_TEMP/phase6-evidence/migration-apply.log"
+          eval "$(supabase status -o env)"
+          psql "$DB_URL" -v ON_ERROR_STOP=1 -f scripts/check-db-invariants.sql \
+            2>&1 | tee "$RUNNER_TEMP/phase6-evidence/database-invariants.txt"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: phase6-database-evidence
+          path: ${{ runner.temp }}/phase6-evidence/
+          if-no-files-found: warn
+          retention-days: 30
+
+  marketplace-local:
+    needs: database
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 2.122.1
+      - run: sudo apt-get update && sudo apt-get install -y postgresql-client
+      - name: Start clean local Supabase and configure the production build
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/phase6-evidence"
+          supabase --version | tee "$RUNNER_TEMP/phase6-evidence/supabase-cli-version.txt"
+          supabase start 2>&1 | tee "$RUNNER_TEMP/phase6-evidence/supabase-start.log"
+          supabase db reset 2>&1 | tee "$RUNNER_TEMP/phase6-evidence/migration-apply.log"
+          eval "$(supabase status -o env)"
+          {
+            echo "NEXT_PUBLIC_SUPABASE_URL=$API_URL"
+            echo "LOCAL_SUPABASE_URL=$API_URL"
+            echo "NEXT_PUBLIC_SUPABASE_ANON_KEY=$ANON_KEY"
+            echo "SUPABASE_SERVICE_ROLE_KEY=$SERVICE_ROLE_KEY"
+            echo "NEXT_PUBLIC_SITE_URL=http://127.0.0.1:3000"
+            echo "TEST_DATABASE_URL=$DB_URL"
+            echo "TEST_TARGET=local"
+            echo "STAGING_CONFIRM_NON_PRODUCTION=I_CONFIRM_STAGING_ONLY"
+            echo "ALLOW_LOCAL_MEMORY_RATE_LIMIT=I_CONFIRM_LOCAL_ONLY"
+            echo "CRON_SECRET=local-cron-test-secret-only"
+          } >> "$GITHUB_ENV"
+      - name: Build once for the production server
+        run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - name: Run local production-mode marketplace suite with zero skips
+        shell: bash
+        run: |
+          set -euo pipefail
+          if npm run test:marketplace-local 2>&1 | tee "$RUNNER_TEMP/phase6-evidence/marketplace-local.log"; then
+            if grep -Eiq '(^|[[:space:]])[1-9][0-9]* skipped([[:space:]]|$)' \
+              "$RUNNER_TEMP/phase6-evidence/marketplace-local.log"; then
+              echo "Local marketplace tests must not be skipped." >&2
+              exit 1
+            fi
+          else
+            exit 1
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: phase6-marketplace-local-evidence
+          path: ${{ runner.temp }}/phase6-evidence/
+          if-no-files-found: warn
+          retention-days: 30

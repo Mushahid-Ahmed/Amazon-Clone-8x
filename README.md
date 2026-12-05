@@ -19,10 +19,12 @@ expected until sellers publish real devices.
    magic links in its Auth settings. Configure the relevant trusted SMS/email
    providers and redirect URLs for the local and deployed origins.
 2. Apply migrations `202612050001_marketplace.sql` through
-   `202612050004_security_hardening.sql` in order. They create profile, seller,
-   listing, search and trust tables; RLS policies; image storage; aliases; and
-   the structured search, moderation and image-fingerprint functions. Review
-   the SQL and back up any existing project before applying them.
+   `202612050005_reference_device_catalog.sql` in order. They create profile,
+   seller, listing, search, trust and reference-catalog tables; RLS policies;
+   image storage; aliases; and the structured search, moderation and
+   image-fingerprint functions. The device catalog is reference taxonomy, not
+   listing inventory. Review the SQL and back up any existing project before
+   applying them.
 3. Copy `.env.example` to `.env.local` and set
    `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` from the
    Supabase project API settings, plus `NEXT_PUBLIC_SITE_URL` to the canonical
@@ -85,6 +87,7 @@ npm run test:api
 npm run test:e2e
 npm run test:a11y
 npm run security:client-bundle
+npm run test:unit
 npm run test:staging-security
 ```
 
@@ -110,6 +113,15 @@ server-only secret values against emitted browser assets.
   Listings, images, reports, messages and test conversation data are cleaned
   up; append-only moderation history and minimized anonymous search events
   intentionally remain. Never run this test against production.
+- The `database` and `marketplace-local` GitHub Actions jobs use the pinned
+  Supabase CLI and a fresh local database; they need no hosted Supabase,
+  Turnstile, Upstash or Vercel credentials. The local production-mode suite
+  creates temporary `e2e-` accounts and listings, checks upload ownership,
+  expiry, search, moderation and orphan-image reaping, then verifies fixture
+  cleanup. Its isolated local-only teardown truncates the append-only
+  moderation table. `TEST_TARGET=local` rejects non-local app/database
+  addresses and requires an explicit non-production confirmation. These CI
+  assertions are not evidence until the corresponding workflow run passes.
 
 ## Audit and logs
 
