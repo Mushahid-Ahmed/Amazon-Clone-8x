@@ -18,7 +18,10 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "Authentication is not configured." }, { status: 503 });
   }
   const siteOrigin = siteUrl.origin;
-  if (request.nextUrl.origin !== siteOrigin) {
+  const isLocalLoopbackRequest = isLocalTestTarget()
+    && ["127.0.0.1", "localhost"].includes(request.nextUrl.hostname)
+    && request.nextUrl.port === siteUrl.port;
+  if (request.nextUrl.origin !== siteOrigin && !isLocalLoopbackRequest) {
     return NextResponse.redirect(new URL(`${request.nextUrl.pathname}${request.nextUrl.search}`, siteOrigin));
   }
 
