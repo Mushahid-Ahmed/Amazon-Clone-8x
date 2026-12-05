@@ -194,8 +194,10 @@ Implementation checkpoint: nonce CSP, scoped HSTS, HttpOnly auth cookies,
 Turnstile verification, Upstash shared limits, signed quarantined uploads,
 server image re-encoding and a private staging positive-control suite are
 implemented in the current worktree. Lint and TypeScript checks passed on the
-latest edits. The Windows build path, Linux CI, staging database, provider
-behavior, upload storage semantics and production acceptance evidence remain
+latest edits. The Linux quality workflow passed for commit
+`c48c9ec56e6acf2814e208b8d671b8278b9f1771`; Windows build execution remains
+blocked by its native-module policy. The staging database, provider behavior,
+upload storage semantics and production acceptance evidence remain
 unverified; this is not launch-ready.
 
 ## Blockers and unavailable evidence
@@ -223,6 +225,6 @@ unverified; this is not launch-ready.
 | Auth cookie, Turnstile and verified-phone controls | Implemented; provider behavior blocked | Auth routes and `lib/supabase/server.ts`; staging cookie assertions | Supabase Auth and Turnstile settings/keys are absent. |
 | Upload validation, signed ownership and EXIF stripping | Implemented; staging blocked | Upload routes, security migration, staged JPEG-with-EXIF positive control | Supabase storage behavior and processing output were not exercised against staging. |
 | Search isolation, report/ban, audit and participant chat | Implemented; staging blocked | `e2e/staging-security.spec.ts` positive/negative controls | RLS, SQL functions and moderation audit require staging execution. |
-| Lint, TypeScript and diff validation | Passed locally | Latest worktree `npm run lint`, `npx tsc --noEmit`, `git diff --check` | Re-run after remaining edits; no Linux workflow result yet. |
-| Production build, browser E2E and client-bundle scan | Blocked / pending | Existing Windows host blocked Tailwind native module; Linux workflow not run | Do not treat skipped staging tests as passes. |
+| Lint, TypeScript, build, client-bundle scan, accessibility and browser E2E | Passed in Linux CI | [Marketplace quality run 47503242581](https://github.com/Mushahid-Ahmed/Amazon-Clone-8x/actions/runs/47503242581), commit `c48c9ec56e6acf2814e208b8d671b8278b9f1771` | Windows build remains blocked by Application Control; the Linux run is authoritative for build/E2E. |
+| Staging-backed database, auth, upload, RLS and rate-limit suite | Blocked / skipped | Local staging run: four test instances skipped; optional CI job not enabled | No staging project, test accounts, Turnstile or Upstash credentials are configured. |
 | Backup/restore, performance, monitoring, legal review and production provenance | Not measured | No production resources or measurements are available | Launch gate remains closed; no production DB changes or deployment. |
