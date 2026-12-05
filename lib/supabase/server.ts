@@ -5,6 +5,16 @@ export function hasSupabaseConfig(): boolean {
   return Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
 }
 
+export function isLocalTestTarget(): boolean {
+  if (process.env.NODE_ENV !== "production" || process.env.TEST_TARGET !== "local") return false;
+  try {
+    const url = new URL(process.env.NEXT_PUBLIC_SITE_URL ?? "");
+    return url.protocol === "http:" && ["127.0.0.1", "localhost"].includes(url.hostname);
+  } catch {
+    return false;
+  }
+}
+
 export function createSupabasePublicServerClient() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
@@ -26,7 +36,7 @@ export async function createSupabaseServerClient() {
   return createServerClient(url, key, {
     cookieOptions: {
       httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
+      secure: process.env.NODE_ENV === "production" && !isLocalTestTarget(),
       sameSite: "lax",
       path: "/",
     },

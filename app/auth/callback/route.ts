@@ -1,5 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextRequest, NextResponse } from "next/server";
+import { isLocalTestTarget } from "../../../lib/supabase/server";
 
 export async function GET(request: NextRequest) {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -13,7 +14,7 @@ export async function GET(request: NextRequest) {
   } catch {
     return NextResponse.json({ error: "Authentication is not configured." }, { status: 503 });
   }
-  if (process.env.NODE_ENV === "production" && siteUrl.protocol !== "https:") {
+  if (process.env.NODE_ENV === "production" && siteUrl.protocol !== "https:" && !isLocalTestTarget()) {
     return NextResponse.json({ error: "Authentication is not configured." }, { status: 503 });
   }
   const siteOrigin = siteUrl.origin;
@@ -31,7 +32,7 @@ export async function GET(request: NextRequest) {
   const supabase = createServerClient(url, key, {
     cookieOptions: {
       httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
+      secure: process.env.NODE_ENV === "production" && !isLocalTestTarget(),
       sameSite: "lax",
       path: "/",
     },

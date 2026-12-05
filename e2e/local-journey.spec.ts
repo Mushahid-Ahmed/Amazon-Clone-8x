@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { createServerClient } from "@supabase/ssr";
 import { createClient } from "@supabase/supabase-js";
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 import sharp from "sharp";
@@ -10,6 +11,7 @@ import sharp from "sharp";
 const isLocalTarget = process.env.TEST_TARGET === "local";
 const localSupabaseUrl = "http://127.0.0.1:54321";
 const localAppUrl = "http://127.0.0.1:3000";
+const localInboxUrl = "http://127.0.0.1:54324";
 
 test.skip(!isLocalTarget, "The browser journey requires the isolated local Supabase target.");
 
@@ -153,15 +155,89 @@ test("local browser journey publishes, discovers, messages, reports and moderate
     const persona = { id: data.user.id, email, page };
     personas.push(persona);
     const redirectTo = new URL("/auth/callback?next=/sell", localAppUrl).toString();
-    const { data: linkData, error: linkError } = await service.auth.admin.generateLink({
-      type: "magiclink",
-      email,
-      options: { redirectTo },
+    const authCookies: Array<{ name: string; value: string }> = [];
+    const localAuth = createServerClient(localSupabaseUrl, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
+      cookieOptions: { httpOnly: true, secure: false, sameSite: "lax", path: "/" },
+      cookies: {
+        getAll: () => authCookies,
+        setAll: (cookiesToSet) => {
+          authCookies.splice(0, authCookies.length, ...cookiesToSet.map(({ name, value }) => ({ name, value })));
+        },
+      },
     });
-    if (linkError || !linkData.properties.action_link) {
-      throw new Error(`Could not generate the local ${role} magic-link prerequisite.`);
+
+    if (role === "seller" || role === "buyer") {
+      const { error: otpError } = await localAuth.auth.signInWithOtp({
+        email,
+        options: { emailRedirectTo: redirectTo, shouldCreateUser: false },
+      });
+      if (otpError) throw new Error(`Could not start the local ${role} email sign-in.`);
+      await expect.poll(async () => {
+        const mailboxUrl = new URL(`/api/v1/mailbox/${encodeURIComponent(email.split("@")[0])}`, localInboxUrl);
+        const mailboxResponse = await fetch(mailboxUrl);
+        if (!mailboxResponse.ok) return 0;
+        const messages = await mailboxResponse.json() as Array<{ id: string }>;
+        if (messages[0]?.id) return messages[0].id;
+        return "";
+      }, { timeout: 15_000, message: "The local Supabase email link should arrive in Inbucket." }).not.toBe("");
+
+      const mailboxUrl = new URL(`/api/v1/mailbox/${encodeURIComponent(email.split("@")[0])}`, localInboxUrl);
+      const mailboxResponse = await fetch(mailboxUrl);
+      if (!mailboxResponse.ok) throw new Error("Could not read the local Supabase email inbox.");
+      const messages = await mailboxResponse.json() as Array<{ id: string }>;
+      const messageId = messages[0]?.id;
+      if (!messageId) throw new Error("The local Supabase email link was not present in Inbucket.");
+      const messageResponse = await fetch(new URL(`${mailboxUrl.pathname}/${encodeURIComponent(messageId)}`, localInboxUrl));
+      if (!messageResponse.ok) throw new Error("Could not open the local Supabase email message.");
+      const message = await messageResponse.json() as { text?: string; html?: string };
+      const emailBody = `${message.text ?? ""}\n${message.html ?? ""}`.replace(/&amp;/g, "&");
+      const actionLinkText = emailBody.match(/https?:\/\/127\.0\.0\.1:54321\/auth\/v1\/verify\?[^\s"'<>]+/)?.[0];
+      if (!actionLinkText) throw new Error("The local Supabase email did not contain its verification link.");
+      const actionLink = new URL(actionLinkText);
+      if (actionLink.origin !== localSupabaseUrl || actionLink.searchParams.get("redirect_to") !== redirectTo) {
+        throw new Error("The local Supabase email link targeted an unexpected origin.");
+      }
+      await context.addCookies(authCookies.map(({ name, value }) => ({
+        name,
+        value,
+        url: localAppUrl,
+        httpOnly: true,
+        secure: false,
+        sameSite: "Lax" as const,
+      })));
+      await page.goto(actionLink.toString(), { waitUntil: "domcontentloaded" });
+    } else {
+      const { data: linkData, error: linkError } = await service.auth.admin.generateLink({
+        type: "magiclink",
+        email,
+        options: { redirectTo },
+      });
+      if (linkError || !linkData.properties.email_otp) {
+        throw new Error(`Could not generate the local ${role} one-time sign-in prerequisite.`);
+      }
+      const { data: verification, error: verificationError } = await service.auth.verifyOtp({
+        email,
+        token: linkData.properties.email_otp,
+        type: "magiclink",
+      });
+      if (verificationError || !verification.session || verification.user.id !== data.user.id) {
+        throw new Error(`Could not verify the local ${role} one-time sign-in prerequisite.`);
+      }
+      const { error: sessionError } = await localAuth.auth.setSession({
+        access_token: verification.session.access_token,
+        refresh_token: verification.session.refresh_token,
+      });
+      if (sessionError) throw new Error(`Could not create the local ${role} browser session.`);
+      await context.addCookies(authCookies.map(({ name, value }) => ({
+        name,
+        value,
+        url: localAppUrl,
+        httpOnly: true,
+        secure: false,
+        sameSite: "Lax" as const,
+      })));
+      await page.goto("/sell");
     }
-    await page.goto(linkData.properties.action_link, { waitUntil: "domcontentloaded" });
     check(new URL(page.url()).origin).toBe(localAppUrl);
 
     const sessionResponse = await page.request.get("/api/auth/session");
