@@ -230,7 +230,9 @@ test("staging proves listing, search, RLS, messaging, reporting and moderation p
   ): Promise<StagingUser> => {
     const email = `e2e-${role}-${randomUUID()}@example.test`;
     const password = `${randomUUID()}Aa1!`;
-    const phone = `+92300${randomUUID().replace(/\D/g, "").slice(0, 7)}`;
+    const phoneSuffix = (Number.parseInt(randomUUID().slice(0, 8), 16) % 10_000_000)
+      .toString().padStart(7, "0");
+    const phone = `+92300${phoneSuffix}`;
     const { data, error } = await service.auth.admin.createUser({
       email,
       password,
