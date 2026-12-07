@@ -113,7 +113,7 @@ test("local browser journey publishes, discovers, messages, reports and moderate
   const tempDirectory = await mkdtemp(join(tmpdir(), "techdrop-local-journey-"));
   const sellerNotes = `Phase 7 browser journey ${randomUUID()}`;
   const samsungNotes = `Phase 7 cross-brand fixture ${randomUUID()}`;
-  const reportDetails = `Phase 7 UI report ${randomUUID()}`;
+  const reportDetails = `Phase 7 UI report ${randomUUID().replace(/[0-9-]/g, "")}`;
   const buyerMessage = "Is this Motorola device available for inspection?";
   const sellerReply = "Yes, you can inspect it in person.";
   let assertionCount = 0;
