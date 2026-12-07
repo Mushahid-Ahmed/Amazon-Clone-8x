@@ -874,6 +874,35 @@ test("local browser journey publishes, discovers, messages, reports, moderates, 
     await check(buyer.page.getByRole("heading", { name: "Trust and safety" })).toHaveCount(0);
     await check(buyer.page.getByRole("button", { name: "Approve listing" })).toHaveCount(0);
 
+    const sellerApproveAttempt = await seller.page.request.post("/api/admin/actions", {
+      data: { action: "approve_listing", target_id: motorolaListing.id, reason: "Self approval attempt" },
+    });
+    check(sellerApproveAttempt.status()).toBe(403);
+    const sellerApproveBody = await sellerApproveAttempt.json() as { error?: { code?: string; message?: string } };
+    check(sellerApproveBody.error?.code).toBe("FORBIDDEN");
+    check(sellerApproveBody.error?.message).toBe("Administrator access is required.");
+    const buyerBanAttempt = await buyer.page.request.post("/api/admin/actions", {
+      data: { action: "ban_user", target_id: seller.id, reason: "Unauthorized ban attempt" },
+    });
+    check(buyerBanAttempt.status()).toBe(403);
+    const outsiderResolveAttempt = await outsider.page.request.post("/api/admin/actions", {
+      data: { action: "resolve_report", target_id: reportId, reason: "Unauthorized resolve attempt" },
+    });
+    check(outsiderResolveAttempt.status()).toBe(403);
+    check(runLocalSql(databaseUrl, `
+      select count(*) from public.moderation_actions
+      where actor_id in (${sqlLiteral(seller.id)}, ${sqlLiteral(buyer.id)}, ${sqlLiteral(outsider.id)});
+    `)).toBe("0");
+    check(runLocalSql(databaseUrl, `
+      select status from public.reports where id = ${sqlLiteral(reportId)};
+    `)).toBe("open");
+    check(runLocalSql(databaseUrl, `
+      select p.account_status, l.status
+      from public.profiles p
+      join public.listings l on l.seller_id = p.id
+      where p.id = ${sqlLiteral(seller.id)} and l.id = ${sqlLiteral(motorolaListing.id)};
+    `)).toBe("active\tactive");
+
     const buyerEditAttempt = await buyer.page.request.patch(`/api/listings/${samsungResult.listing.id}`, {
       data: { price_pkr: 1 },
     });
