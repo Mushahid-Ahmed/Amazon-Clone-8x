@@ -626,6 +626,16 @@ test("local browser journey publishes, discovers, messages, reports, moderates, 
     await buyer.page.evaluate(() => window.dispatchEvent(new Event("focus")));
     await check(buyer.page.getByText(sellerReply, { exact: true })).toBeVisible();
 
+    const blockedContactDraft = "Call me on +92 300 1234567";
+    await buyer.page.getByLabel("Message", { exact: true }).fill(blockedContactDraft);
+    await buyer.page.getByRole("button", { name: "Send message" }).click();
+    await check(buyer.page.getByRole("alert").filter({ hasText: "Message could not be sent." }))
+      .toHaveText("Message could not be sent. Check the conversation and avoid sharing contact or identity numbers.");
+    await check(buyer.page.getByLabel("Message", { exact: true })).toHaveValue(blockedContactDraft);
+    check(runLocalSql(databaseUrl, `
+      select count(*) from public.messages where conversation_id = ${sqlLiteral(conversationId)};
+    `)).toBe("2");
+
     await buyer.page.goto("/messages");
     await check(buyer.page.getByText(`Seller: ${sellerReply}`, { exact: true })).toBeVisible();
     await seller.page.goto("/messages");
@@ -682,6 +692,12 @@ test("local browser journey publishes, discovers, messages, reports, moderates, 
     await check(continueConversation).toBeVisible();
     await check(continueConversation).toHaveAttribute("href", `/messages/${conversationId}`);
     await check(buyer.page.getByRole("button", { name: "Message seller" })).toHaveCount(0);
+    const sellerSelfContact = await seller.page.request.post("/api/conversations", {
+      data: { listing_id: motorolaListing.id },
+    });
+    check(sellerSelfContact.status()).toBe(400);
+    const sellerSelfBody = await sellerSelfContact.json() as { error?: { code?: string } };
+    check(sellerSelfBody.error?.code).toBe("CONVERSATION_FAILED");
     check(runLocalSql(databaseUrl, `
       select count(*) from public.conversations
       where listing_id = ${sqlLiteral(motorolaListing.id)};
