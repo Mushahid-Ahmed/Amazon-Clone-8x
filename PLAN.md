@@ -607,6 +607,17 @@ gets 200 and `signed_in: false` from the session API, clicks Message seller to
 see the sign-in prompt with its link, is refused 401 with `UNAUTHENTICATED` by
 both messaging APIs, gets 200 from search, and lands on `/auth` from the inbox.
 
+Active listings now expose schema.org `Product` structured data built only from
+the stored row: title, brand, photo URLs, a PKR `Offer` with `InStock`
+availability, the mapped item condition and the posting time, emitted in a
+JSON-LD block tagged with the request nonce. `robots.txt` also disallows
+`/searches` alongside the other private surfaces. PROVEN at `866a779`
+([47911711282](https://github.com/Mushahid-Ahmed/Amazon-Clone-8x/actions/runs/47911711282)):
+quality, database and marketplace-local all passed, staging-security stayed
+skipped. The journey parses the JSON-LD block from the listing HTML, checks the
+Product fields and offer against the fixture and database row, compares
+`datePosted` to `created_at` to the second, and reads the new disallow line.
+
 Staging-backed database, auth, upload, RLS and rate-limit proof, Upstash 429,
 SMS/email delivery, Turnstile verification, hosted Supabase staging, Vercel
 deployment and custom-domain behavior remain BLOCKED: no staging project,
