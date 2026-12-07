@@ -482,6 +482,20 @@ marks the Motorola listing sold, the buyer's conversation shows the closed note,
 no View listing link and no price, and Postgres reports the conversation's
 status as `closed`.
 
+Long conversations now keep their newest messages. The conversation page
+ordered messages oldest-first and took 100, so once a thread passed 100
+messages the newest ones silently disappeared from the page. It now orders
+newest-first, takes 100 and reverses the rows for display, so the cap keeps the
+latest exchange instead of the earliest. PROVEN at `7543f36`
+([47876567595](https://github.com/Mushahid-Ahmed/Amazon-Clone-8x/actions/runs/47876567595)):
+quality, database and marketplace-local all passed, staging-security stayed
+skipped. The journey inserts 101 plainly-labelled filler messages dated before
+the thread, confirms Postgres holds 103 rows, then loads the conversation and
+matches exactly 100 bubbles, the newest filler and the seller's real reply,
+while the oldest filler is absent. The fixture rows are removed by the existing
+conversation-message teardown and the zero-residue query still reports zero for
+all twelve tables.
+
 Staging-backed database, auth, upload, RLS and rate-limit proof, Upstash 429,
 SMS/email delivery, Turnstile verification, hosted Supabase staging, Vercel
 deployment and custom-domain behavior remain BLOCKED: no staging project,
