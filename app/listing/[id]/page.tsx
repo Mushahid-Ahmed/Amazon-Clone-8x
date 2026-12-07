@@ -3,8 +3,9 @@ import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { formatPkr, getListingImageUrl } from "../../../lib/marketplace";
-import { getActiveListing } from "../../../lib/marketplace-server";
+import { getActiveListing, getOtherActiveListings } from "../../../lib/marketplace-server";
 import ContactSellerButton from "../../../components/marketplace/ContactSellerButton";
+import ListingCard from "../../../components/marketplace/ListingCard";
 import ReportListingButton from "../../../components/marketplace/ReportListingButton";
 
 type Props = { params: Promise<{ id: string }> };
@@ -19,7 +20,10 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function ListingPage({ params }: Props) {
   const { id } = await params;
-  const listing = await getActiveListing(id);
+  const [listing, moreFromSeller] = await Promise.all([
+    getActiveListing(id),
+    getOtherActiveListings(id),
+  ]);
   if (!listing) notFound();
 
   return (
@@ -52,6 +56,18 @@ export default async function ListingPage({ params }: Props) {
           </div>
         </div>
       </div>
+      {moreFromSeller.length > 0 && (
+        <section aria-labelledby="more-from-seller-heading" className="mt-12 border-t border-border pt-8">
+          <h2 id="more-from-seller-heading" className="text-xl font-bold tracking-tight text-text-primary">
+            More from this seller
+          </h2>
+          <div className="mt-5 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+            {moreFromSeller.map((item) => (
+              <ListingCard key={item.id} listing={item} />
+            ))}
+          </div>
+        </section>
+      )}
     </article>
   );
 }

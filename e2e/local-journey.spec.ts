@@ -524,6 +524,13 @@ test("local browser journey publishes, discovers, messages, reports, moderates, 
     });
     check(imageWidth).toBeGreaterThan(0);
 
+    const moreFromSeller = buyer.page.getByRole("region", { name: "More from this seller" });
+    await check(moreFromSeller.getByRole("heading", { name: "More from this seller" })).toBeVisible();
+    await check(moreFromSeller.locator("article")).toHaveCount(2);
+    await check(moreFromSeller.locator("article").filter({ hasText: samsungTitle })).toHaveCount(1);
+    await check(moreFromSeller.locator("article").filter({ hasText: oneplusTitle })).toHaveCount(1);
+    await check(moreFromSeller.locator("article").filter({ hasText: motorolaTitle })).toHaveCount(0);
+
     await buyer.page.getByRole("button", { name: "Message seller" }).click();
     await check(buyer.page).toHaveURL(/\/messages\/[0-9a-f-]{36}$/i);
     const conversationPath = new URL(buyer.page.url()).pathname.split("/");
@@ -655,6 +662,13 @@ test("local browser journey publishes, discovers, messages, reports, moderates, 
     await check(buyer.page.getByRole("heading", { name: "No active listings match these filters" })).toBeVisible();
     const editedListingVisit = await outsider.page.goto(`/listing/${samsungResult.listing.id}`);
     check(editedListingVisit?.status()).toBe(404);
+
+    const motorolaRelatedVisit = await outsider.page.goto(`/listing/${motorolaListing.id}`);
+    check(motorolaRelatedVisit?.status()).toBe(200);
+    const relatedAfterEdit = outsider.page.getByRole("region", { name: "More from this seller" });
+    await check(relatedAfterEdit.locator("article")).toHaveCount(1);
+    await check(relatedAfterEdit.locator("article").filter({ hasText: oneplusTitle })).toHaveCount(1);
+    await check(relatedAfterEdit.locator("article").filter({ hasText: samsungTitle })).toHaveCount(0);
 
     await admin.page.reload();
     const resubmittedSamsung = admin.page.locator("article").filter({ hasText: samsungTitle });
@@ -790,6 +804,11 @@ test("local browser journey publishes, discovers, messages, reports, moderates, 
     check(soldListingVisit?.status()).toBe(404);
     await buyer.page.goto("/search");
     await check(buyer.page.getByText("1 active listing", { exact: true })).toBeVisible();
+
+    const samsungOnlyVisit = await outsider.page.goto(`/listing/${samsungResult.listing.id}`);
+    check(samsungOnlyVisit?.status()).toBe(200);
+    await check(outsider.page.getByRole("heading", { name: samsungTitle })).toBeVisible();
+    await check(outsider.page.getByRole("region", { name: "More from this seller" })).toHaveCount(0);
 
     await seller.page.goto("/seller/listings");
     const removableOwnCard = seller.page.locator("article").filter({ hasText: samsungTitle });

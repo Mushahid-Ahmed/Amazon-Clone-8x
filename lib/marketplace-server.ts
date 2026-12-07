@@ -33,4 +33,28 @@ export async function getActiveListing(id: string): Promise<ListingSummary | nul
   return data as ListingSummary | null;
 }
 
+export async function getOtherActiveListings(listingId: string, limit = 4): Promise<ListingSummary[]> {
+  if (!hasSupabaseConfig()) return [];
+  const supabase = createSupabasePublicServerClient();
+  const { data: current, error: currentError } = await supabase
+    .from("listings")
+    .select("seller_id")
+    .eq("id", listingId)
+    .eq("status", "active")
+    .maybeSingle();
+  if (currentError) throw new Error(`Could not load listing seller: ${currentError.message}`);
+  if (!current) return [];
+
+  const { data, error } = await supabase
+    .from("listings")
+    .select(publicListingFields)
+    .eq("seller_id", current.seller_id)
+    .eq("status", "active")
+    .neq("id", listingId)
+    .order("created_at", { ascending: false })
+    .limit(limit);
+  if (error) throw new Error(`Could not load the seller's other listings: ${error.message}`);
+  return (data ?? []) as ListingSummary[];
+}
+
 export { getListingImageUrl };
