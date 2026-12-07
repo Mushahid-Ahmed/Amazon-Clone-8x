@@ -312,6 +312,21 @@ stalled at that step. The report fixture also stopped appending a UUID to its
 details, because the trust-safety function rejects details containing ten or
 more digits as a possible phone or identity number.
 
+The docs-only closeout `a80b633` ([run 47796363234](https://github.com/Mushahid-Ahmed/Amazon-Clone-8x/actions/runs/47796363234))
+also passed. The journey then grew to cover the seller's own management
+surfaces at `d084c5f` ([run 47803129102](https://github.com/Mushahid-Ahmed/Amazon-Clone-8x/actions/runs/47803129102)):
+a buyer `PATCH` and an outsider `DELETE` on the seller's listing both return
+404 with the row unchanged; the seller opens the edit page from "My listings",
+changes the price and city, and the row returns to `pending_review` with the
+exact new values; while it is pending the listing disappears from search and
+its public page 404s; the admin re-approves it from the dashboard, recording a
+second approval; the search form and URL filters then separate the two
+listings by brand, price and city only after the edit reached the search
+function; and "Remove" sets the row to `removed`, 404s the listing page,
+removes it from public search and leaves the seller's card read-only. The
+quality, database and marketplace-local jobs all passed on that run, including
+the zero-skip gate step, and staging-security stayed skipped.
+
 Staging-backed database, auth, upload, RLS and rate-limit proof, Upstash 429,
 SMS/email delivery, Turnstile verification, hosted Supabase staging, Vercel
 deployment and custom-domain behavior remain BLOCKED: no staging project,
