@@ -178,7 +178,7 @@ jobs:
             tail -n 120 "$log"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
-          message=$(tail -n 40 "$log" | tr -d '\r' | sed 's/%/%25/g' | awk 'BEGIN{ORS=""}{print $0 "%0A"}')
+          message=$(tail -n 200 "$log" | tr -d '\r' | sed 's/%/%25/g' | awk 'BEGIN{ORS=""}{print $0 "%0A"}')
           echo "::error title=marketplace-local failure::${message:0:60000}"
       - uses: actions/upload-artifact@v4
         if: always()

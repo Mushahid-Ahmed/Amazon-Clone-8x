@@ -19,6 +19,7 @@ type Persona = {
   id: string;
   email: string;
   page: Page;
+  errors: string[];
 };
 
 type StorageObject = {
@@ -159,7 +160,12 @@ test("local browser journey publishes, discovers, messages, reports and moderate
     const context = await browser.newContext();
     contexts.push(context);
     const page = await context.newPage();
-    const persona = { id: data.user.id, email, page };
+    const errors: string[] = [];
+    page.on("pageerror", (error) => errors.push(`pageerror: ${error.message}`));
+    page.on("console", (message) => {
+      if (message.type() === "error") errors.push(`console: ${message.text().slice(0, 300)}`);
+    });
+    const persona = { id: data.user.id, email, page, errors };
     personas.push(persona);
     const redirectTo = new URL("/auth/callback?next=/sell", localAppUrl).toString();
     const authCookies: Array<{ name: string; value: string }> = [];
@@ -504,7 +510,20 @@ test("local browser journey publishes, discovers, messages, reports and moderate
     await reportButton.focus();
     check(await reportButton.evaluate((button) => button === document.activeElement)).toBe(true);
     await reportButton.press("Enter");
-    await buyer.page.getByLabel("Reason", { exact: true }).selectOption("incorrect_information");
+    const reasonField = buyer.page.getByLabel("Reason", { exact: true });
+    const reportContainerHtml = await reportButton.evaluate((button) =>
+      (button.closest("div")?.parentElement?.innerHTML ?? "").slice(0, 800));
+    console.info(`REPORT_FORM_DIAGNOSTICS=${JSON.stringify({
+      forms: await buyer.page.locator("form").count(),
+      reasonFields: await reasonField.count(),
+      errors: buyer.errors.slice(-5),
+      reportContainerHtml,
+    })}`);
+    await expect(
+      reasonField,
+      "Pressing Enter on the focused report control should reveal the report form with a Reason field.",
+    ).toBeVisible();
+    await reasonField.selectOption("incorrect_information");
     await buyer.page.getByLabel("Details (optional)", { exact: true }).fill(reportDetails);
     await buyer.page.getByRole("button", { name: "Submit report" }).click();
     await check(buyer.page.getByText("Report sent for review.", { exact: true })).toBeVisible();
