@@ -630,6 +630,23 @@ the listing. PROVEN at `0988bae`
 quality, database and marketplace-local (local API proof, browser journey and
 zero-skip gate) all passed, staging-security stayed skipped.
 
+Moderators can now ban an account and the banned account has no way back in.
+`admin_apply_action` marks the profile suspended and closes every open
+conversation it takes part in. The conversation API previously reported a
+banned contact attempt as a generic 400 "listing may no longer be active";
+it now maps the RPC's refusal to 403 `ACCOUNT_BLOCKED` with "This account
+cannot contact sellers." The journey bans the buyer through the admin API,
+then proves the profile is suspended and the open thread is closed; the banned
+buyer's listing page offers Message seller and shows the exact refusal with the
+URL unchanged; the API returns 403 `ACCOUNT_BLOCKED`; a send attempt, the
+messages API and the thread page all 404 (`NOT_FOUND`) and write no message;
+the inbox shows "No conversations yet". Unbanning restores the profile to
+active, contact returns 201 for the same conversation id, the row reopens and
+the buyer reads the thread again. PROVEN at `42d3f37`
+([47917775759](https://github.com/Mushahid-Ahmed/Amazon-Clone-8x/actions/runs/47917775759)):
+quality, database and marketplace-local all passed, staging-security stayed
+skipped.
+
 Staging-backed database, auth, upload, RLS and rate-limit proof, Upstash 429,
 SMS/email delivery, Turnstile verification, hosted Supabase staging, Vercel
 deployment and custom-domain behavior remain BLOCKED: no staging project,
