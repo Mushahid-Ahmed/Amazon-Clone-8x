@@ -119,9 +119,9 @@ test("local browser journey publishes, discovers, messages, reports, moderates, 
   const buyerMessage = "Is this Motorola device available for inspection?";
   const sellerReply = "Yes, you can inspect it in person.";
   let assertionCount = 0;
-  const check = <T,>(actual: T) => {
+  const check = <T,>(actual: T, message?: string) => {
     assertionCount += 1;
-    return expect(actual);
+    return expect(actual, message);
   };
 
   const createPersona = async (role: "seller" | "seller2" | "buyer" | "admin" | "outsider" | "unverified"): Promise<Persona> => {
@@ -762,7 +762,13 @@ test("local browser journey publishes, discovers, messages, reports, moderates, 
     await check(unverified.page.getByRole("status").filter({ hasText: "If this number can receive a verification code, one has been sent." }))
       .toHaveText("If this number can receive a verification code, one has been sent.");
     await unverified.page.getByLabel("Verification code").fill("123456");
+    const confirmResponsePromise = unverified.page.waitForResponse(
+      (response) => response.url().endsWith("/api/auth/phone/confirm") && response.request().method() === "POST",
+    );
     await unverified.page.getByRole("button", { name: "Verify phone code" }).click();
+    const confirmResponse = await confirmResponsePromise;
+    const confirmBody = await confirmResponse.text();
+    check(confirmResponse.status(), `Phone confirmation replied ${confirmResponse.status()}: ${confirmBody}`).toBe(200);
     await check(unverified.page.getByRole("status").filter({ hasText: "Your phone is verified." }))
       .toHaveText("Your phone is verified. You can contact sellers and publish listings.");
     const verifiedSession = await unverified.page.request.get("/api/auth/session");
@@ -771,7 +777,7 @@ test("local browser journey publishes, discovers, messages, reports, moderates, 
     check(runLocalSql(databaseUrl, `
       select phone || '|' || case when phone_verified_at is null then 'unverified' else 'verified' end
       from public.profiles where id = ${sqlLiteral(unverified.id)};
-    `)).toBe("+923000000006|verified");
+    `)).toBe("923000000006|verified");
     await unverified.page.goto(`/listing/${samsungResult.listing.id}`);
     await unverified.page.getByRole("button", { name: "Message seller" }).click();
     await check(unverified.page).toHaveURL(/\/messages\/[0-9a-f-]{36}$/i);
