@@ -658,6 +658,7 @@ test("local browser journey publishes, discovers, messages, reports, moderates, 
     check(robotsText).toContain(`Sitemap: ${localAppUrl}/sitemap.xml`);
     check(robotsText).toContain("Disallow: /messages");
     check(robotsText).toContain("Disallow: /searches");
+    check(robotsText).toContain("Disallow: /account");
 
     const listingHtml = await (await outsider.page.request.get(`${localAppUrl}/listing/${motorolaListing.id}`)).text();
     const jsonLdMatch = listingHtml.match(/<script type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/);
@@ -751,6 +752,38 @@ test("local browser journey publishes, discovers, messages, reports, moderates, 
     check(runLocalSql(databaseUrl, `
       select count(*) from public.conversations where listing_id = ${sqlLiteral(motorolaListing.id)};
     `)).toBe("0");
+    await check(unverified.page.getByRole("link", { name: "Verify your phone" })).toHaveAttribute("href", "/account");
+    const accountResponse = await unverified.page.goto("/account");
+    check(accountResponse?.status()).toBe(200);
+    await check(unverified.page.getByRole("heading", { name: "Account" })).toBeVisible();
+    await check(unverified.page.getByRole("heading", { name: "Phone verification" })).toBeVisible();
+    await unverified.page.getByLabel("Phone number").fill("+923000000006");
+    await unverified.page.getByRole("button", { name: "Send verification code" }).click();
+    await check(unverified.page.getByRole("status").filter({ hasText: "If this number can receive a verification code, one has been sent." }))
+      .toHaveText("If this number can receive a verification code, one has been sent.");
+    await unverified.page.getByLabel("Verification code").fill("123456");
+    await unverified.page.getByRole("button", { name: "Verify phone code" }).click();
+    await check(unverified.page.getByRole("status").filter({ hasText: "Your phone is verified." }))
+      .toHaveText("Your phone is verified. You can contact sellers and publish listings.");
+    const verifiedSession = await unverified.page.request.get("/api/auth/session");
+    check(verifiedSession.status()).toBe(200);
+    check((await verifiedSession.json() as { phone_verified?: boolean }).phone_verified).toBe(true);
+    check(runLocalSql(databaseUrl, `
+      select phone || '|' || case when phone_verified_at is null then 'unverified' else 'verified' end
+      from public.profiles where id = ${sqlLiteral(unverified.id)};
+    `)).toBe("+923000000006|verified");
+    await unverified.page.goto(`/listing/${samsungResult.listing.id}`);
+    await unverified.page.getByRole("button", { name: "Message seller" }).click();
+    await check(unverified.page).toHaveURL(/\/messages\/[0-9a-f-]{36}$/i);
+    const verifiedConversationPath = new URL(unverified.page.url()).pathname.split("/");
+    const verifiedConversationId = verifiedConversationPath[verifiedConversationPath.length - 1];
+    conversationIds.push(verifiedConversationId);
+    check(runLocalSql(databaseUrl, `
+      select count(*) from public.conversations
+      where id = ${sqlLiteral(verifiedConversationId)}
+        and buyer_id = ${sqlLiteral(unverified.id)}
+        and listing_id = ${sqlLiteral(samsungResult.listing.id)};
+    `)).toBe("1");
 
     await buyer.page.getByRole("button", { name: "Message seller" }).click();
     await check(buyer.page).toHaveURL(/\/messages\/[0-9a-f-]{36}$/i);
