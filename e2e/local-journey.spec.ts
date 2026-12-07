@@ -748,14 +748,24 @@ test("local browser journey publishes, discovers, messages, reports, moderates, 
     await check(relistedCards).toHaveCount(2);
     await check(relistedCards.filter({ hasText: "Status: pending review" })).toHaveCount(1);
     await check(relistedCards.filter({ hasText: "Status: expired" })).toHaveCount(1);
-    const relistedStatus = runLocalSql(databaseUrl, `
-      select status from public.listings
+    const relistedRow = runLocalSql(databaseUrl, `
+      select id || '|' || status || '|' || case when requires_manual_review then 'flagged' else 'clear' end || '|' || coalesce(images[1], '')
+      from public.listings
       where seller_id = ${sqlLiteral(seller.id)}
         and brand = 'OnePlus' and model = 'Nord 3'
         and id <> ${sqlLiteral(oneplusResult.listing.id)}
       limit 1;
     `);
-    check(relistedStatus).toBe("pending_review");
+    const [relistedId, relistedState, relistedFlag, relistedImage] = relistedRow.split("|");
+    check(relistedState).toBe("pending_review");
+    check(relistedFlag).toBe("flagged");
+    check(relistedId === oneplusResult.listing.id).toBe(false);
+    check(relistedImage.startsWith(`${seller.id}/`)).toBe(true);
+    check(relistedImage === oneplusFinalized.path).toBe(false);
+    const copiedPhoto = await service.storage.from("listing-images").download(relistedImage);
+    check(copiedPhoto.error).toBeNull();
+    const sourcePhoto = await service.storage.from("listing-images").download(oneplusFinalized.path);
+    check(sourcePhoto.error).toBeNull();
     await outsider.page.goto("/search?q=OnePlus%20Nord%203");
     await check(outsider.page.locator("article").filter({ hasText: oneplusTitle })).toHaveCount(0);
     await buyer.page.goto("/search");
