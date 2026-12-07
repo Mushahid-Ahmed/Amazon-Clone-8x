@@ -410,6 +410,20 @@ outsider denials above, opens `/searches`, follows the row's link back to
 `/search?brand=Motorola` with its 1 active listing, then deletes with the inline
 confirm and finds the empty-state heading with a zero row count.
 
+The listing page now knows who is looking. `getListingContactState` resolves
+the viewer once on the server: the listing's seller sees "This is your listing"
+with an Edit link instead of a contact button, a signed-in buyer with an
+existing conversation for that listing sees "Continue conversation" pointing at
+the stored conversation id, and everyone else still gets "Message seller". The
+RPC already reopened an existing conversation and rejected self-contact, so the
+page was the only place showing the wrong action. PROVEN at `910ddd4`
+([47832395047](https://github.com/Mushahid-Ahmed/Amazon-Clone-8x/actions/runs/47832395047)):
+quality, database and marketplace-local all passed. The journey reopens the
+listing as the buyer and matches the link to the original conversation id,
+asserts exactly one conversation row for that listing, opens it as the seller
+and finds the edit CTA, and opens it as the outsider to find the contact button
+and neither of the other two states.
+
 Staging-backed database, auth, upload, RLS and rate-limit proof, Upstash 429,
 SMS/email delivery, Turnstile verification, hosted Supabase staging, Vercel
 deployment and custom-domain behavior remain BLOCKED: no staging project,
