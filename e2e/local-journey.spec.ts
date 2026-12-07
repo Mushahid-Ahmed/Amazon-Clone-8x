@@ -997,6 +997,26 @@ test("local browser journey publishes, discovers, messages, reports, moderates, 
     check(runLocalSql(databaseUrl, `
       select status from public.conversations where id = ${sqlLiteral(conversationId)};
     `)).toBe("closed");
+    await check(buyer.page.locator("textarea")).toBeDisabled();
+    await check(buyer.page.getByRole("button", { name: "Send message" })).toBeDisabled();
+    const closedMessageCount = runLocalSql(databaseUrl, `
+      select count(*) from public.messages where conversation_id = ${sqlLiteral(conversationId)};
+    `);
+    const closedSend = await buyer.page.request.post(`/api/conversations/${conversationId}/messages`, {
+      data: { body: "Is it still available?" },
+    });
+    check(closedSend.status()).toBe(400);
+    const closedSendBody = await closedSend.json() as { error?: { code?: string } };
+    check(closedSendBody.error?.code).toBe("MESSAGE_FAILED");
+    check(runLocalSql(databaseUrl, `
+      select count(*) from public.messages where conversation_id = ${sqlLiteral(conversationId)};
+    `)).toBe(closedMessageCount);
+    const soldListingContact = await buyer.page.request.post("/api/conversations", {
+      data: { listing_id: motorolaListing.id },
+    });
+    check(soldListingContact.status()).toBe(400);
+    const soldContactBody = await soldListingContact.json() as { error?: { code?: string } };
+    check(soldContactBody.error?.code).toBe("CONVERSATION_FAILED");
 
     const samsungOnlyVisit = await outsider.page.goto(`/listing/${samsungResult.listing.id}`);
     check(samsungOnlyVisit?.status()).toBe(200);
