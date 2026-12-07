@@ -52,6 +52,21 @@ export default function MyListingsPage() {
     setBusyId("");
   }
 
+  async function relist(id: string) {
+    setBusyId(id);
+    setError("");
+    const response = await fetch(`/api/listings/${id}/relist`, { method: "POST" });
+    const result = await response.json() as { listing?: Listing; error?: { message?: string } };
+    if (!response.ok || !result.listing) {
+      setError(result.error?.message ?? "Could not relist this listing.");
+      setBusyId("");
+      return;
+    }
+    setListings((current) => [result.listing as Listing, ...current]);
+    setActionNotice("Listing relisted for review.");
+    setBusyId("");
+  }
+
   return (
     <section className="mx-auto max-w-5xl px-6 py-12">
       <div className="flex flex-wrap items-end justify-between gap-4">
@@ -82,6 +97,9 @@ export default function MyListingsPage() {
               <p className="mt-1 text-sm text-text-secondary">{formatPkr(listing.price_pkr)} · {listing.city}</p>
               <p className="mt-1 text-xs font-medium capitalize text-text-secondary">Status: {listing.status.replace("_", " ")}</p>
             </div>
+            {listing.status === "expired" && (
+              <button type="button" disabled={busyId === listing.id} onClick={() => relist(listing.id)} className="rounded-full bg-accent px-4 py-2 text-sm font-semibold text-white disabled:opacity-60">Relist</button>
+            )}
             {["draft", "pending_review", "active"].includes(listing.status) && (
               pendingAction?.id === listing.id ? <>
                 <p className="basis-full text-sm text-text-secondary">

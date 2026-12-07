@@ -76,7 +76,7 @@ async function createFixtureImage(directory: string, name: string, background: s
 }
 
 if (isLocalTarget) {
-test("local browser journey publishes, discovers, messages, reports, moderates, edits and withdraws a listing", async ({ browser }) => {
+test("local browser journey publishes, discovers, messages, reports, moderates, edits, relists and withdraws a listing", async ({ browser }) => {
   const requiredVariables = [
     "NEXT_PUBLIC_SUPABASE_URL",
     "NEXT_PUBLIC_SUPABASE_ANON_KEY",
@@ -738,6 +738,26 @@ test("local browser journey publishes, discovers, messages, reports, moderates, 
     await check(expiredOwnCard).toContainText("Status: expired");
     await check(expiredOwnCard.getByRole("button", { name: "Remove" })).toHaveCount(0);
     await check(expiredOwnCard.getByRole("link", { name: "Edit" })).toHaveCount(0);
+    const outsiderRelist = await outsider.page.request.post(`/api/listings/${oneplusResult.listing.id}/relist`);
+    check(outsiderRelist.status()).toBe(404);
+    const relistButton = expiredOwnCard.getByRole("button", { name: "Relist" });
+    await check(relistButton).toHaveCount(1);
+    await relistButton.click();
+    await check(seller.page.getByText("Listing relisted for review.", { exact: true })).toBeVisible();
+    const relistedCards = seller.page.locator("article").filter({ hasText: oneplusTitle });
+    await check(relistedCards).toHaveCount(2);
+    await check(relistedCards.filter({ hasText: "Status: pending review" })).toHaveCount(1);
+    await check(relistedCards.filter({ hasText: "Status: expired" })).toHaveCount(1);
+    const relistedStatus = runLocalSql(databaseUrl, `
+      select status from public.listings
+      where seller_id = ${sqlLiteral(seller.id)}
+        and brand = 'OnePlus' and model = 'Nord 3'
+        and id <> ${sqlLiteral(oneplusResult.listing.id)}
+      limit 1;
+    `);
+    check(relistedStatus).toBe("pending_review");
+    await outsider.page.goto("/search?q=OnePlus%20Nord%203");
+    await check(outsider.page.locator("article").filter({ hasText: oneplusTitle })).toHaveCount(0);
     await buyer.page.goto("/search");
     await check(buyer.page.getByText("2 active listings", { exact: true })).toBeVisible();
 
