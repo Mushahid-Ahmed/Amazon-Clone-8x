@@ -604,6 +604,16 @@ test("local browser journey publishes, discovers, messages, reports, moderates, 
     await seller.page.goto("/messages");
     await check(seller.page.getByText(`You: ${sellerReply}`, { exact: true })).toBeVisible();
 
+    runLocalSql(databaseUrl, `
+      insert into public.messages (conversation_id, sender_id, body, created_at)
+      select ${sqlLiteral(conversationId)}, ${sqlLiteral(buyer.id)}, 'History filler ' || series,
+             timestamptz '2026-01-01T00:00:00Z' + series * interval '1 minute'
+      from generate_series(1, 101) as series;
+    `);
+    check(runLocalSql(databaseUrl, `
+      select count(*) from public.messages where conversation_id = ${sqlLiteral(conversationId)};
+    `)).toBe("103");
+
     const buyerRevisitResponse = await buyer.page.goto(`/messages/${conversationId}`);
     const buyerReply = buyer.page.getByText(sellerReply, { exact: true });
     if (buyerRevisitResponse?.status() !== 200 || await buyerReply.count() === 0) {
@@ -625,6 +635,9 @@ test("local browser journey publishes, discovers, messages, reports, moderates, 
     }
     check(buyerRevisitResponse?.status()).toBe(200);
     await check(buyerReply).toBeVisible();
+    await check(buyer.page.getByRole("list", { name: "Conversation messages" }).getByRole("listitem")).toHaveCount(100);
+    await check(buyer.page.getByText("History filler 101", { exact: true })).toBeVisible();
+    await check(buyer.page.getByText("History filler 1", { exact: true })).toHaveCount(0);
     const outsiderResponse = await outsider.page.goto(`/messages/${conversationId}`);
     check(outsiderResponse?.status()).toBe(404);
     await check(outsider.page.getByText(buyerMessage, { exact: true })).toHaveCount(0);

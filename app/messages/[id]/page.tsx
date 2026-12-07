@@ -33,11 +33,12 @@ export default async function ConversationPage({ params }: Props) {
       .from("messages")
       .select("id,sender_id,body,created_at")
       .eq("conversation_id", id)
-      .order("created_at", { ascending: true })
+      // Newest first so a long thread keeps its latest messages; reversed for display.
+      .order("created_at", { ascending: false })
       .limit(100),
   ]);
   if (messagesResult.error) throw new Error(`Could not load messages: ${messagesResult.error.message}`);
-  const messages = messagesResult.data;
+  const messages = (messagesResult.data ?? []).slice().reverse();
 
   return (
     <section className="mx-auto max-w-3xl px-6 py-12">
