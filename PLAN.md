@@ -277,3 +277,28 @@ orphan-image cron now runs daily at 03:00 UTC, which is compatible with
 Vercel Hobby scheduling.
 
 CI proof is PROVEN at SHA `656566b6a3751370e03ee72cce6a392d06fdf21e` ([run](https://github.com/Mushahid-Ahmed/Amazon-Clone-8x/actions/runs/47526976571)).
+
+## Phase 7 — browser-level journey proof on the local stack
+
+The root layout awaits `connection()`, so every route renders dynamically and
+the per-request CSP nonce reaches all Next.js runtime chunks; `/sell` now runs
+its client form under the production build. `e2e/local-journey.spec.ts` drives
+the same four personas (seller, buyer, admin, outsider) through publishing,
+admin approval, public and buyer search, the listing page, contact, messaging,
+reporting, admin report review, denial of the admin surface to the buyer, and
+zero-residue teardown.
+
+The full journey is PROVEN at SHA `913304b` ([run 47790137528](https://github.com/Mushahid-Ahmed/Amazon-Clone-8x/actions/runs/47790137528)):
+`test:marketplace-local` and `test:journey-local` both passed, the zero-skip
+gate saw 2 collected / 2 passed / 0 failed / 0 skipped, and the zero-residue
+query returned 0 for all twelve checked tables. One earlier run failed at the
+buyer's revisit of the conversation after the seller replied
+([run 47788360717](https://github.com/Mushahid-Ahmed/Amazon-Clone-8x/actions/runs/47788360717));
+the same step passed before and after, so the journey is not yet stable and the
+cause is under investigation. The revisit step now publishes the response
+status, message count, page text and console errors when the reply is missing.
+
+Staging-backed database, auth, upload, RLS and rate-limit proof, Upstash 429,
+SMS/email delivery, Turnstile verification, hosted Supabase staging, Vercel
+deployment and custom-domain behavior remain BLOCKED: no staging project,
+provider credentials or domain are configured. Launch readiness is not claimed.
