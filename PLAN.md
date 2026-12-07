@@ -291,12 +291,26 @@ zero-residue teardown.
 The full journey is PROVEN at SHA `913304b` ([run 47790137528](https://github.com/Mushahid-Ahmed/Amazon-Clone-8x/actions/runs/47790137528)):
 `test:marketplace-local` and `test:journey-local` both passed, the zero-skip
 gate saw 2 collected / 2 passed / 0 failed / 0 skipped, and the zero-residue
-query returned 0 for all twelve checked tables. One earlier run failed at the
-buyer's revisit of the conversation after the seller replied
-([run 47788360717](https://github.com/Mushahid-Ahmed/Amazon-Clone-8x/actions/runs/47788360717));
-the same step passed before and after, so the journey is not yet stable and the
-cause is under investigation. The revisit step now publishes the response
-status, message count, page text and console errors when the reply is missing.
+query returned 0 for all twelve checked tables. The same code then passed three
+more consecutive runs at `9e1055a` ([47791749793](https://github.com/Mushahid-Ahmed/Amazon-Clone-8x/actions/runs/47791749793)),
+`8834572` ([47793267245](https://github.com/Mushahid-Ahmed/Amazon-Clone-8x/actions/runs/47793267245))
+and `64182e7` ([47795037100](https://github.com/Mushahid-Ahmed/Amazon-Clone-8x/actions/runs/47795037100)).
+
+One earlier run failed at the buyer's revisit of the conversation after the
+seller replied ([run 47788360717](https://github.com/Mushahid-Ahmed/Amazon-Clone-8x/actions/runs/47788360717));
+the same step passed before and after. The app server's output was discarded in
+that run, so its cause is not proven. The revisit step now publishes the
+response status, message count, page text and console errors when the reply is
+missing, and the local web server's stdout/stderr are piped into the journey
+log. No failure has recurred since.
+
+Select fields in the report form, the listing form, the edit form and the search
+filters now associate their labels and controls by id. A select wrapped inside
+its label takes every option into the label's accessible name, which is why a
+by-name lookup for the report reason found nothing and the browser journey
+stalled at that step. The report fixture also stopped appending a UUID to its
+details, because the trust-safety function rejects details containing ten or
+more digits as a possible phone or identity number.
 
 Staging-backed database, auth, upload, RLS and rate-limit proof, Upstash 429,
 SMS/email delivery, Turnstile verification, hosted Supabase staging, Vercel
