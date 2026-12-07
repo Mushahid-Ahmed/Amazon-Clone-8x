@@ -533,6 +533,18 @@ skipped. The journey leaves the buyer sitting on the conversation page, has the
 seller send the reply from their own context, then focuses the buyer's page and
 finds the reply without any navigation.
 
+Cards and listing pages now say when an item was posted. `formatListingAge`
+turns the stored `created_at` into today, yesterday, days, months or years, a
+card shows "Listed …" under its location line, and the listing page adds a
+Listed row to its detail table. A unit test pins the boundaries at 0, 1, 29, 30,
+59, 60, 364, 365 and 800 days and treats a future timestamp as today. PROVEN at
+`23ed073` ([47883650989](https://github.com/Mushahid-Ahmed/Amazon-Clone-8x/actions/runs/47883650989)):
+quality (with eight passing unit tests), database and marketplace-local all
+passed, staging-security stayed skipped. The journey finds "Listed today" on the
+fresh OnePlus card, backdates that row by three days with Postgres, reloads the
+search and finds "Listed 3 days ago", then finds the Listed row reading "today"
+on the Motorola page.
+
 Staging-backed database, auth, upload, RLS and rate-limit proof, Upstash 429,
 SMS/email delivery, Turnstile verification, hosted Supabase staging, Vercel
 deployment and custom-domain behavior remain BLOCKED: no staging project,
