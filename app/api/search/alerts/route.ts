@@ -33,6 +33,20 @@ function containsContactDetails(value: string): boolean {
     || /(?:^|\D)\d{3,4}[\s().-]\d{3,4}[\s().-]\d{3,4}(?:\D|$)/.test(value);
 }
 
+export const GET = withApi(async () => {
+  if (!hasSupabaseConfig()) throw new ApiError(503, "MARKETPLACE_NOT_CONFIGURED", "Saved searches are unavailable until Supabase is configured.");
+  const supabase = await createSupabaseServerClient();
+  const { data: { user }, error: authError } = await supabase.auth.getUser();
+  if (authError || !user) throw new ApiError(401, "UNAUTHENTICATED", "Sign in to view saved searches.");
+  const { data, error } = await supabase
+    .from("saved_searches")
+    .select("id,normalized_query,filters,created_at")
+    .order("created_at", { ascending: false })
+    .limit(50);
+  if (error) throw new ApiError(502, "SEARCH_ALERTS_UNAVAILABLE", "Could not load saved searches.");
+  return ok({ searches: data ?? [] });
+});
+
 export const POST = withApi(async (request) => {
   if (!hasSupabaseConfig()) throw new ApiError(503, "MARKETPLACE_NOT_CONFIGURED", "Search alerts are unavailable until Supabase is configured.");
   const input = await parseBody(alertSchema, request);

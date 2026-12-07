@@ -725,6 +725,43 @@ test("local browser journey publishes, discovers, messages, reports, moderates, 
     await check(buyer.page.locator("article").filter({ hasText: samsungTitle })).toHaveCount(0);
     await check(filterForm.getByLabel("Brand", { exact: true })).toHaveValue("Motorola");
 
+    await buyer.page.getByRole("button", { name: "Save search alert" }).click();
+    await check(buyer.page.getByText("Search saved. Notifications are not active yet.", { exact: true })).toBeVisible();
+    const savedSearchId = runLocalSql(databaseUrl, `
+      select id from public.saved_searches
+      where user_id = ${sqlLiteral(buyer.id)}
+      order by created_at desc
+      limit 1;
+    `);
+    check(savedSearchId).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
+    const outsiderSavedList = await outsider.page.request.get("/api/search/alerts");
+    check(outsiderSavedList.status()).toBe(200);
+    check((await outsiderSavedList.json() as { searches: unknown[] }).searches).toHaveLength(0);
+    const outsiderSavedDelete = await outsider.page.request.delete(`/api/search/alerts/${savedSearchId}`);
+    check(outsiderSavedDelete.status()).toBe(404);
+    check(runLocalSql(databaseUrl, `
+      select count(*) from public.saved_searches where id = ${sqlLiteral(savedSearchId)};
+    `)).toBe("1");
+
+    await buyer.page.goto("/searches");
+    await check(buyer.page.getByRole("heading", { name: "Saved searches" })).toBeVisible();
+    const savedMotorolaSearch = buyer.page.locator("li").filter({ hasText: "Motorola" });
+    await check(savedMotorolaSearch).toHaveCount(1);
+    const savedSearchHref = await savedMotorolaSearch.getByRole("link").first().getAttribute("href");
+    check(savedSearchHref).toBe("/search?brand=Motorola");
+    await savedMotorolaSearch.getByRole("link").first().click();
+    await check(buyer.page).toHaveURL(/[?&]brand=Motorola(&|$)/);
+    await check(buyer.page.getByText("1 active listing", { exact: true })).toBeVisible();
+
+    await buyer.page.goto("/searches");
+    const savedToDelete = buyer.page.locator("li").filter({ hasText: "Motorola" });
+    await savedToDelete.getByRole("button", { name: "Delete" }).click();
+    await savedToDelete.getByRole("button", { name: "Confirm delete" }).click();
+    await check(buyer.page.getByRole("heading", { name: "No saved searches yet" })).toBeVisible();
+    check(runLocalSql(databaseUrl, `
+      select count(*) from public.saved_searches where user_id = ${sqlLiteral(buyer.id)};
+    `)).toBe("0");
+
     await buyer.page.goto("/search");
     await filterForm.getByLabel("Max PKR").fill("100000");
     await filterForm.getByRole("button", { name: "Search" }).click();
