@@ -659,6 +659,25 @@ PROVEN at `548424e`
 quality, database and marketplace-local all passed, staging-security stayed
 skipped.
 
+Suspending a seller now closes every door, not just the insert policy. The
+product gate `requireVerifiedPhoneUser` only checked the account ban, so a
+suspended seller could still request upload signatures, finalize images and list
+their own submissions; only the listing insert grew an RLS refusal, which
+surfaced as a generic 400. The gate now also reads `seller_profiles` and answers
+403 `ACCOUNT_SUSPENDED` with "This account cannot publish or manage listing
+images." for reads, upload signing, finalizing and publishing. The journey adds
+a second seller with one approved Google Pixel listing; the buyer opens a
+conversation; suspending the seller through the admin API moves the seller
+profile to `suspended`, the listing to `removed` and that conversation to
+`closed` in one row. The listing then 404s, drops out of search and the sitemap,
+the buyer's thread renders the closed notice with a disabled composer, and the
+seller's dashboard, upload signature and publish attempt all return the exact
+403. Restoring the seller returns the profile to `pending` and the upload
+signature answers 200 again. PROVEN at `c8ea322`
+([47921985242](https://github.com/Mushahid-Ahmed/Amazon-Clone-8x/actions/runs/47921985242)):
+quality, database and marketplace-local all passed, staging-security stayed
+skipped.
+
 Staging-backed database, auth, upload, RLS and rate-limit proof, Upstash 429,
 SMS/email delivery, Turnstile verification, hosted Supabase staging, Vercel
 deployment and custom-domain behavior remain BLOCKED: no staging project,
