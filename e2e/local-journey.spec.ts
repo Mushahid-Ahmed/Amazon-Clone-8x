@@ -505,6 +505,19 @@ test("local browser journey publishes, discovers, messages, reports, moderates, 
     await check(publicPage.locator("article").filter({ hasText: oneplusTitle })).toBeVisible();
     await publicContext.close();
 
+    const sitemapResponse = await outsider.page.request.get(`${localAppUrl}/sitemap.xml`);
+    check(sitemapResponse.status()).toBe(200);
+    const sitemapXml = await sitemapResponse.text();
+    check(sitemapXml).toContain("<urlset");
+    for (const listingId of [motorolaListing.id, samsungResult.listing.id, oneplusResult.listing.id]) {
+      check(sitemapXml).toContain(`<loc>${localAppUrl}/listing/${listingId}</loc>`);
+    }
+    const robotsResponse = await outsider.page.request.get(`${localAppUrl}/robots.txt`);
+    check(robotsResponse.status()).toBe(200);
+    const robotsText = await robotsResponse.text();
+    check(robotsText).toContain(`Sitemap: ${localAppUrl}/sitemap.xml`);
+    check(robotsText).toContain("Disallow: /messages");
+
     await buyer.page.goto("/search?q=Motorola%20Edge%202022");
     const motorolaCard = buyer.page.locator("article").filter({ hasText: motorolaTitle });
     await check(motorolaCard).toBeVisible();
@@ -933,6 +946,9 @@ test("local browser journey publishes, discovers, messages, reports, moderates, 
     await check(outsider.page.locator("article").filter({ hasText: motorolaTitle })).toHaveCount(0);
     const soldListingVisit = await outsider.page.goto(`/listing/${motorolaListing.id}`);
     check(soldListingVisit?.status()).toBe(404);
+    const sitemapAfterSale = await (await outsider.page.request.get(`${localAppUrl}/sitemap.xml`)).text();
+    check(sitemapAfterSale).not.toContain(`/listing/${motorolaListing.id}`);
+    check(sitemapAfterSale).toContain(`/listing/${samsungResult.listing.id}`);
     await buyer.page.goto("/search");
     await check(buyer.page.getByText("1 active listing", { exact: true })).toBeVisible();
     await buyer.page.goto(`/messages/${conversationId}`);
@@ -973,6 +989,9 @@ test("local browser journey publishes, discovers, messages, reports, moderates, 
     await outsider.page.goto("/search");
     await check(outsider.page.getByText("0 active listings", { exact: true })).toBeVisible();
     await check(outsider.page.getByRole("heading", { name: "No active listings yet" })).toBeVisible();
+    const sitemapAfterRemoval = await (await outsider.page.request.get(`${localAppUrl}/sitemap.xml`)).text();
+    check(sitemapAfterRemoval).not.toContain("/listing/");
+    check(sitemapAfterRemoval).toContain(`<loc>${localAppUrl}/search</loc>`);
     await seller.page.reload();
     const removedOwnCard = seller.page.locator("article").filter({ hasText: samsungTitle });
     await check(removedOwnCard).toHaveCount(1);

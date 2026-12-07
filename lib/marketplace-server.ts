@@ -4,7 +4,7 @@ import { getListingImageUrl, type ListingSummary } from "./marketplace";
 const publicListingFields =
   "id,title,brand,model,category,subcategory,variant,condition,price_pkr,city,area,pta_status,images,status,created_at";
 
-export async function getActiveListings(): Promise<ListingSummary[]> {
+export async function getActiveListings(limit = 48): Promise<ListingSummary[]> {
   if (!hasSupabaseConfig()) return [];
   const supabase = createSupabasePublicServerClient();
   const request = supabase
@@ -12,7 +12,7 @@ export async function getActiveListings(): Promise<ListingSummary[]> {
     .select(publicListingFields)
     .eq("status", "active")
     .order("created_at", { ascending: false })
-    .limit(48);
+    .limit(limit);
 
   const { data, error } = await request;
   if (error) throw new Error(`Could not load active listings: ${error.message}`);
