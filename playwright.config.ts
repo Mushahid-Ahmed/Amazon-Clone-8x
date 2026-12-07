@@ -65,6 +65,8 @@ export default defineConfig({
       url: localAppURL,
       reuseExistingServer: false,
       timeout: 120_000,
+      stdout: "pipe",
+      stderr: "pipe",
     }
     : isLive || parserOnly
       ? undefined
