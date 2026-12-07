@@ -511,7 +511,6 @@ test("local browser journey publishes, discovers, messages, reports, moderates, 
     `);
     await publicPage.reload();
     await check(publicPage.locator("article").filter({ hasText: oneplusTitle }).getByText("Listed 3 days ago", { exact: true })).toBeVisible();
-    await publicContext.close();
 
     const sitemapResponse = await outsider.page.request.get(`${localAppUrl}/sitemap.xml`);
     check(sitemapResponse.status()).toBe(200);
@@ -623,6 +622,21 @@ test("local browser journey publishes, discovers, messages, reports, moderates, 
     check(runLocalSql(databaseUrl, `
       select count(*) from public.messages where conversation_id = ${sqlLiteral(conversationId)};
     `)).toBe("1");
+    await publicPage.goto(`/listing/${motorolaListing.id}`);
+    await publicPage.getByRole("button", { name: "Message seller" }).click();
+    await check(publicPage.getByRole("alert")).toHaveText("Sign in to contact a seller.");
+    await check(publicPage.getByRole("link", { name: "Sign in to contact the seller" })).toHaveAttribute("href", "/auth");
+    const guestContact = await publicPage.request.post("/api/conversations", { data: { listing_id: motorolaListing.id } });
+    check(guestContact.status()).toBe(401);
+    const guestContactBody = await guestContact.json() as { error?: { code?: string } };
+    check(guestContactBody.error?.code).toBe("UNAUTHENTICATED");
+    const guestThread = await publicPage.request.get(`/api/conversations/${conversationId}/messages`);
+    check(guestThread.status()).toBe(401);
+    const guestThreadBody = await guestThread.json() as { error?: { code?: string } };
+    check(guestThreadBody.error?.code).toBe("UNAUTHENTICATED");
+    await publicPage.goto("/messages");
+    check(new URL(publicPage.url()).pathname).toBe("/auth");
+    await publicContext.close();
     await check(buyer.page.getByText("PKR 315,000", { exact: true })).toBeVisible();
     await check(buyer.page.getByRole("link", { name: "View listing" })).toHaveAttribute("href", `/listing/${motorolaListing.id}`);
     await check(buyer.page.locator(`img[alt="${motorolaTitle} listing photo"]`)).toBeVisible();
