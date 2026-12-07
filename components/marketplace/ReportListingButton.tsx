@@ -59,14 +59,16 @@ export default function ReportListingButton({ listingId }: { listingId: string }
       </button>
       {open && (
         <form onSubmit={submit} className="mt-4 space-y-3 rounded-xl border border-border p-4">
-          <label className="block text-sm font-medium">Reason
-            <select name="reason" required className="mt-1 w-full rounded-lg border border-border bg-background px-3 py-2">
+          <div className="block text-sm font-medium">
+            <label htmlFor="report-reason" className="block">Reason</label>
+            <select id="report-reason" name="reason" required className="mt-1 w-full rounded-lg border border-border bg-background px-3 py-2">
               {reasons.map(([value, label]) => <option value={value} key={value}>{label}</option>)}
             </select>
-          </label>
-          <label className="block text-sm font-medium">Details (optional)
-            <textarea name="details" maxLength={500} rows={3} className="mt-1 w-full rounded-lg border border-border bg-background px-3 py-2" />
-          </label>
+          </div>
+          <div className="block text-sm font-medium">
+            <label htmlFor="report-details" className="block">Details (optional)</label>
+            <textarea id="report-details" name="details" maxLength={500} rows={3} className="mt-1 w-full rounded-lg border border-border bg-background px-3 py-2" />
+          </div>
           <p className="text-xs text-text-secondary">Do not include phone numbers, email addresses or identity numbers.</p>
           {error && <p role="alert" className="text-sm text-danger">{error}</p>}
           {needsSignIn && <Link href="/auth" className="text-sm text-accent-secondary underline">Sign in to report</Link>}
