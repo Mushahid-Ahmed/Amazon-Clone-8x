@@ -496,6 +496,21 @@ while the oldest filler is absent. The fixture rows are removed by the existing
 conversation-message teardown and the zero-residue query still reports zero for
 all twelve tables.
 
+Active stock is now discoverable off-site. `app/sitemap.ts` renders at request
+time (`force-dynamic`) and lists the home page, `/search` and every active
+listing with the listing's creation time as `lastModified`; it returns nothing
+without a configured site URL and only the static pages without Supabase.
+`app/robots.ts` now points crawlers at that sitemap alongside the existing
+disallow rules, which keep `/admin`, `/api`, `/auth`, `/messages`, `/seller` and
+`/sell` out of the index. PROVEN at `f7b6dee`
+([47878287086](https://github.com/Mushahid-Ahmed/Amazon-Clone-8x/actions/runs/47878287086)):
+quality, database and marketplace-local all passed, staging-security stayed
+skipped. The journey fetches the sitemap and robots file, matches the `<loc>` of
+all three active fixtures and the advertised sitemap URL, then re-fetches the
+sitemap after the seller marks Motorola sold and after Samsung is removed,
+confirming each listing drops out and the static search URL remains, which also
+proves the route is not served from a build-time snapshot.
+
 Staging-backed database, auth, upload, RLS and rate-limit proof, Upstash 429,
 SMS/email delivery, Turnstile verification, hosted Supabase staging, Vercel
 deployment and custom-domain behavior remain BLOCKED: no staging project,
