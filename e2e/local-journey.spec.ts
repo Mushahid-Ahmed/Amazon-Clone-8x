@@ -558,6 +558,9 @@ test("local browser journey publishes, discovers, messages, reports, moderates, 
     await buyer.page.getByLabel("Message", { exact: true }).fill(buyerMessage);
     await buyer.page.getByRole("button", { name: "Send message" }).click();
     await check(buyer.page.getByText(buyerMessage, { exact: true })).toBeVisible();
+    await check(buyer.page.getByText("PKR 315,000", { exact: true })).toBeVisible();
+    await check(buyer.page.getByRole("link", { name: "View listing" })).toHaveAttribute("href", `/listing/${motorolaListing.id}`);
+    await check(buyer.page.locator(`img[alt="${motorolaTitle} listing photo"]`)).toBeVisible();
 
     await buyer.page.goto("/messages");
     const buyerConversation = buyer.page.getByRole("link", { name: new RegExp(motorolaTitle) });
@@ -571,6 +574,8 @@ test("local browser journey publishes, discovers, messages, reports, moderates, 
     await check(sellerConversation).toBeVisible();
     await sellerConversation.click();
     await check(seller.page.getByText(buyerMessage, { exact: true })).toBeVisible();
+    await check(seller.page.getByText("PKR 315,000", { exact: true })).toBeVisible();
+    await check(seller.page.getByRole("link", { name: "View listing" })).toHaveAttribute("href", `/listing/${motorolaListing.id}`);
     await seller.page.getByLabel("Message", { exact: true }).fill(sellerReply);
     const sellerSend = seller.page.waitForResponse(
       (response) => response.request().method() === "POST"
@@ -917,6 +922,13 @@ test("local browser journey publishes, discovers, messages, reports, moderates, 
     check(soldListingVisit?.status()).toBe(404);
     await buyer.page.goto("/search");
     await check(buyer.page.getByText("1 active listing", { exact: true })).toBeVisible();
+    await buyer.page.goto(`/messages/${conversationId}`);
+    await check(buyer.page.getByText("This conversation is closed because the listing is no longer active.", { exact: true })).toBeVisible();
+    await check(buyer.page.getByRole("link", { name: "View listing" })).toHaveCount(0);
+    await check(buyer.page.getByText("PKR 315,000", { exact: true })).toHaveCount(0);
+    check(runLocalSql(databaseUrl, `
+      select status from public.conversations where id = ${sqlLiteral(conversationId)};
+    `)).toBe("closed");
 
     const samsungOnlyVisit = await outsider.page.goto(`/listing/${samsungResult.listing.id}`);
     check(samsungOnlyVisit?.status()).toBe(200);

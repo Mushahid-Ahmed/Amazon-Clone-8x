@@ -1,7 +1,10 @@
 import type { Metadata } from "next";
+import Image from "next/image";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import MessageComposer from "../../../components/marketplace/MessageComposer";
+import { formatPkr, getListingImageUrl } from "../../../lib/marketplace";
+import { getActiveListing } from "../../../lib/marketplace-server";
 import { createSupabaseServerClient, hasSupabaseConfig } from "../../../lib/supabase/server";
 
 export const metadata: Metadata = { title: "Conversation", robots: { index: false, follow: false } };
@@ -19,24 +22,44 @@ export default async function ConversationPage({ params }: Props) {
 
   const { data: conversation, error: conversationError } = await supabase
     .from("conversations")
-    .select("id,listing_title,listing_city,status,buyer_id,seller_id")
+    .select("id,listing_id,listing_title,listing_city,status,buyer_id,seller_id")
     .eq("id", id)
     .maybeSingle();
   if (conversationError) throw new Error(`Could not load this conversation: ${conversationError.message}`);
   if (!conversation) notFound();
-  const { data: messages, error: messagesError } = await supabase
-    .from("messages")
-    .select("id,sender_id,body,created_at")
-    .eq("conversation_id", id)
-    .order("created_at", { ascending: true })
-    .limit(100);
-  if (messagesError) throw new Error(`Could not load messages: ${messagesError.message}`);
+  const [listing, messagesResult] = await Promise.all([
+    getActiveListing(conversation.listing_id),
+    supabase
+      .from("messages")
+      .select("id,sender_id,body,created_at")
+      .eq("conversation_id", id)
+      .order("created_at", { ascending: true })
+      .limit(100),
+  ]);
+  if (messagesResult.error) throw new Error(`Could not load messages: ${messagesResult.error.message}`);
+  const messages = messagesResult.data;
 
   return (
     <section className="mx-auto max-w-3xl px-6 py-12">
       <Link href="/messages" className="text-sm text-accent-secondary underline">Back to messages</Link>
       <h1 className="mt-4 text-2xl font-bold">{conversation.listing_title}</h1>
       <p className="mt-1 text-sm text-text-secondary">{conversation.listing_city} · {conversation.status}</p>
+      {listing && (
+        <div className="mt-5 flex items-center gap-4 rounded-2xl border border-border p-4">
+          <div className="relative h-16 w-20 shrink-0 overflow-hidden rounded-xl bg-surface">
+            {listing.images[0] ? (
+              <Image src={getListingImageUrl(listing.images[0])} alt={`${listing.title} listing photo`} fill className="object-cover" />
+            ) : (
+              <div className="flex h-full items-center justify-center text-xs text-text-muted">No photo</div>
+            )}
+          </div>
+          <div className="min-w-0">
+            <p className="font-semibold">{formatPkr(listing.price_pkr)}</p>
+            <p className="text-sm text-text-secondary">{listing.condition} · {listing.city}{listing.area ? `, ${listing.area}` : ""}</p>
+            <Link href={`/listing/${listing.id}`} className="mt-1 inline-block text-sm text-accent-secondary underline">View listing</Link>
+          </div>
+        </div>
+      )}
       <ol aria-label="Conversation messages" className="mt-8 space-y-3">
         {messages.map((message) => (
           <li key={message.id} className={`max-w-[85%] rounded-2xl px-4 py-3 ${message.sender_id === user.id ? "ml-auto bg-accent text-white" : "bg-surface text-text-primary"}`}>
