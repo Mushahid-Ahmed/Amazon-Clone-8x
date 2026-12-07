@@ -604,6 +604,25 @@ test("local browser journey publishes, discovers, messages, reports, moderates, 
     check(runLocalSql(databaseUrl, `
       select count(*) from public.messages where conversation_id = ${sqlLiteral(conversationId)};
     `)).toBe("1");
+    runLocalSql(databaseUrl, `
+      insert into public.messages (conversation_id, sender_id, body, created_at)
+      select ${sqlLiteral(conversationId)}, ${sqlLiteral(buyer.id)}, 'Rate check ' || series, now()
+      from generate_series(1, 12) as series;
+    `);
+    const rateLimitedSend = await buyer.page.request.post(`/api/conversations/${conversationId}/messages`, {
+      data: { body: "Trying again too soon." },
+    });
+    check(rateLimitedSend.status()).toBe(429);
+    const rateLimitedBody = await rateLimitedSend.json() as { error?: { code?: string; message?: string } };
+    check(rateLimitedBody.error?.code).toBe("MESSAGE_RATE_LIMITED");
+    check(rateLimitedBody.error?.message).toBe("You are sending messages too quickly. Try again in a minute.");
+    runLocalSql(databaseUrl, `
+      delete from public.messages
+      where conversation_id = ${sqlLiteral(conversationId)} and body like 'Rate check %';
+    `);
+    check(runLocalSql(databaseUrl, `
+      select count(*) from public.messages where conversation_id = ${sqlLiteral(conversationId)};
+    `)).toBe("1");
     await check(buyer.page.getByText("PKR 315,000", { exact: true })).toBeVisible();
     await check(buyer.page.getByRole("link", { name: "View listing" })).toHaveAttribute("href", `/listing/${motorolaListing.id}`);
     await check(buyer.page.locator(`img[alt="${motorolaTitle} listing photo"]`)).toBeVisible();
@@ -1015,9 +1034,10 @@ test("local browser journey publishes, discovers, messages, reports, moderates, 
     const closedSend = await buyer.page.request.post(`/api/conversations/${conversationId}/messages`, {
       data: { body: "Is it still available?" },
     });
-    check(closedSend.status()).toBe(400);
-    const closedSendBody = await closedSend.json() as { error?: { code?: string } };
-    check(closedSendBody.error?.code).toBe("MESSAGE_FAILED");
+    check(closedSend.status()).toBe(409);
+    const closedSendBody = await closedSend.json() as { error?: { code?: string; message?: string } };
+    check(closedSendBody.error?.code).toBe("CONVERSATION_CLOSED");
+    check(closedSendBody.error?.message).toBe("This conversation is closed because the listing is no longer active.");
     check(runLocalSql(databaseUrl, `
       select count(*) from public.messages where conversation_id = ${sqlLiteral(conversationId)};
     `)).toBe(closedMessageCount);

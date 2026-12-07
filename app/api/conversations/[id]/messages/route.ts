@@ -52,6 +52,27 @@ export const POST = withApi(async (request, context) => {
     p_conversation_id: id,
     p_body: input.body,
   });
-  if (error) throw new ApiError(400, "MESSAGE_FAILED", "Message could not be sent. Check the conversation and avoid sharing contact or identity numbers.");
+  if (error) {
+    const reason = error.message;
+    if (reason.includes("Keep phone numbers")) {
+      throw new ApiError(400, "MESSAGE_FAILED", "Message could not be sent. Check the conversation and avoid sharing contact or identity numbers.");
+    }
+    if (reason.includes("Message limit reached")) {
+      throw new ApiError(429, "MESSAGE_RATE_LIMITED", "You are sending messages too quickly. Try again in a minute.");
+    }
+    if (reason.includes("Daily message limit")) {
+      throw new ApiError(429, "MESSAGE_DAILY_LIMIT", "You have reached today's message limit.");
+    }
+    if (reason.includes("This conversation is unavailable")) {
+      throw new ApiError(409, "CONVERSATION_CLOSED", "This conversation is closed because the listing is no longer active.");
+    }
+    if (reason.includes("cannot send messages")) {
+      throw new ApiError(403, "ACCOUNT_BLOCKED", "This account cannot send messages.");
+    }
+    if (reason.includes("2000 characters")) {
+      throw new ApiError(400, "MESSAGE_INVALID", "Messages must be 1–2000 characters.");
+    }
+    throw new ApiError(400, "MESSAGE_FAILED", "Could not send this message. Try again.");
+  }
   return ok({ message_id: data }, { status: 201 });
 });
