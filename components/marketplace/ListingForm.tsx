@@ -90,16 +90,18 @@ export default function ListingForm() {
   return (
     <form onSubmit={submit} className="space-y-5 rounded-2xl border border-border p-6">
       <div className="grid gap-5 sm:grid-cols-2">
-        <label className="text-sm font-medium">Category
-          <select name="category" value={category} onChange={(event) => setCategory(event.target.value as typeof category)} className={fieldClass}>
+        <div className="text-sm font-medium">
+          <label htmlFor="listing-category">Category</label>
+          <select id="listing-category" name="category" value={category} onChange={(event) => setCategory(event.target.value as typeof category)} className={fieldClass}>
             {LISTING_CATEGORIES.map((item) => <option key={item}>{item}</option>)}
           </select>
-        </label>
-        <label className="text-sm font-medium">Device type
-          <select name="subcategory" required className={fieldClass}>
+        </div>
+        <div className="text-sm font-medium">
+          <label htmlFor="listing-subcategory">Device type</label>
+          <select id="listing-subcategory" name="subcategory" required className={fieldClass}>
             {CATEGORY_SUBCATEGORIES[category].map((item) => <option key={item}>{item}</option>)}
           </select>
-        </label>
+        </div>
         <label className="text-sm font-medium">Brand
           <input name="brand" required maxLength={80} className={fieldClass} placeholder="e.g. Samsung" />
         </label>
@@ -109,23 +111,26 @@ export default function ListingForm() {
         <label className="text-sm font-medium">Variant or specs
           <input name="variant" maxLength={120} className={fieldClass} placeholder="e.g. 256 GB, 8 GB RAM" />
         </label>
-        <label className="text-sm font-medium">Condition
-          <select name="condition" required className={fieldClass}>{CONDITIONS.map((item) => <option key={item}>{item}</option>)}</select>
-        </label>
+        <div className="text-sm font-medium">
+          <label htmlFor="listing-condition">Condition</label>
+          <select id="listing-condition" name="condition" required className={fieldClass}>{CONDITIONS.map((item) => <option key={item}>{item}</option>)}</select>
+        </div>
         <label className="text-sm font-medium">Price (PKR)
           <input name="price_pkr" type="number" min="1" max="1000000000" step="1" required className={fieldClass} />
         </label>
-        <label className="text-sm font-medium">City
-          <select name="city" required className={fieldClass}>{PAKISTAN_CITIES.map((item) => <option key={item}>{item}</option>)}</select>
-        </label>
+        <div className="text-sm font-medium">
+          <label htmlFor="listing-city">City</label>
+          <select id="listing-city" name="city" required className={fieldClass}>{PAKISTAN_CITIES.map((item) => <option key={item}>{item}</option>)}</select>
+        </div>
         <label className="text-sm font-medium">Area
           <input name="area" required maxLength={100} className={fieldClass} placeholder="Neighbourhood or area" />
         </label>
         {category === "Phones" && (
           <>
-            <label className="text-sm font-medium">PTA status
-              <select name="pta_status" required className={fieldClass}>{PTA_STATUSES.filter((item) => item !== "Not applicable").map((item) => <option key={item}>{item}</option>)}</select>
-            </label>
+            <div className="text-sm font-medium">
+              <label htmlFor="listing-pta-status">PTA status</label>
+              <select id="listing-pta-status" name="pta_status" required className={fieldClass}>{PTA_STATUSES.filter((item) => item !== "Not applicable").map((item) => <option key={item}>{item}</option>)}</select>
+            </div>
             <label className="text-sm font-medium">IMEI last four digits (optional)
               <input name="imei_last_four" inputMode="numeric" pattern="[0-9]{4}" maxLength={4} className={fieldClass} placeholder="Only the last 4 digits" />
             </label>

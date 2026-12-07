@@ -89,37 +89,42 @@ export default async function SearchPage({ searchParams }: { searchParams: Searc
           <input name="area" defaultValue={activeFilters.area} maxLength={100} placeholder="Neighbourhood" className="mt-1 w-full rounded-xl border border-border px-3 py-3" />
         </label>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <label className="text-sm font-medium">Brand
-            <select name="brand" defaultValue={activeFilters.brand ?? ""} className="mt-1 w-full rounded-xl border border-border bg-background px-3 py-3">
+          <div className="text-sm font-medium">
+            <label htmlFor="filter-brand">Brand</label>
+            <select id="filter-brand" name="brand" defaultValue={activeFilters.brand ?? ""} className="mt-1 w-full rounded-xl border border-border bg-background px-3 py-3">
               <option value="">All brands</option>
               {activeFilters.brand && !result?.facets.brands.some((facet) => facet.value === activeFilters.brand) && <option>{activeFilters.brand}</option>}
               {result?.facets.brands.map((facet) => <option key={facet.value}>{facet.value}</option>)}
             </select>
-          </label>
-          <label className="text-sm font-medium">Category
-            <select name="category" defaultValue={activeFilters.category ?? ""} className="mt-1 w-full rounded-xl border border-border bg-background px-3 py-3">
+          </div>
+          <div className="text-sm font-medium">
+            <label htmlFor="filter-category">Category</label>
+            <select id="filter-category" name="category" defaultValue={activeFilters.category ?? ""} className="mt-1 w-full rounded-xl border border-border bg-background px-3 py-3">
               <option value="">All categories</option>
               {LISTING_CATEGORIES.map((category) => <option key={category}>{category}</option>)}
             </select>
-          </label>
-          <label className="text-sm font-medium">Device type
-            <select name="subcategory" defaultValue={activeFilters.subcategory ?? ""} className="mt-1 w-full rounded-xl border border-border bg-background px-3 py-3">
+          </div>
+          <div className="text-sm font-medium">
+            <label htmlFor="filter-subcategory">Device type</label>
+            <select id="filter-subcategory" name="subcategory" defaultValue={activeFilters.subcategory ?? ""} className="mt-1 w-full rounded-xl border border-border bg-background px-3 py-3">
               <option value="">All device types</option>
               {LISTING_SUBCATEGORIES.map((subcategory) => <option key={subcategory}>{subcategory}</option>)}
             </select>
-          </label>
-          <label className="text-sm font-medium">City
-            <select name="city" defaultValue={activeFilters.city ?? ""} className="mt-1 w-full rounded-xl border border-border bg-background px-3 py-3">
+          </div>
+          <div className="text-sm font-medium">
+            <label htmlFor="filter-city">City</label>
+            <select id="filter-city" name="city" defaultValue={activeFilters.city ?? ""} className="mt-1 w-full rounded-xl border border-border bg-background px-3 py-3">
               <option value="">All cities</option>
               {PAKISTAN_CITIES.map((city) => <option key={city}>{city}</option>)}
             </select>
-          </label>
-          <label className="text-sm font-medium">PTA status
-            <select name="pta_status" defaultValue={activeFilters.ptaStatus ?? ""} className="mt-1 w-full rounded-xl border border-border bg-background px-3 py-3">
+          </div>
+          <div className="text-sm font-medium">
+            <label htmlFor="filter-pta-status">PTA status</label>
+            <select id="filter-pta-status" name="pta_status" defaultValue={activeFilters.ptaStatus ?? ""} className="mt-1 w-full rounded-xl border border-border bg-background px-3 py-3">
               <option value="">Any status</option>
               {PTA_STATUSES.filter((status) => status !== "Not applicable").map((status) => <option key={status}>{status}</option>)}
             </select>
-          </label>
+          </div>
           <div className="grid grid-cols-2 gap-2">
             <label className="text-sm font-medium">Min PKR
               <input name="min_price" type="number" min="1" defaultValue={activeFilters.minPrice} className="mt-1 w-full rounded-xl border border-border px-3 py-3" />

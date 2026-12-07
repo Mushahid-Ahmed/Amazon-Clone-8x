@@ -43,17 +43,17 @@ export default function EditListingForm({ listing }: { listing: Listing }) {
   return (
     <form onSubmit={submit} className="space-y-5 rounded-2xl border border-border p-6">
       <div className="grid gap-5 sm:grid-cols-2">
-        <label className="text-sm font-medium">Category<select name="category" value={category} onChange={(event) => { const next = event.target.value as typeof category; setCategory(next); setSubcategory(CATEGORY_SUBCATEGORIES[next][0]); }} className={fieldClass}>{LISTING_CATEGORIES.map((item) => <option key={item}>{item}</option>)}</select></label>
-        <label className="text-sm font-medium">Device type<select name="subcategory" value={subcategory} onChange={(event) => setSubcategory(event.target.value as typeof subcategory)} className={fieldClass}>{CATEGORY_SUBCATEGORIES[category].map((item) => <option key={item}>{item}</option>)}</select></label>
+        <div className="text-sm font-medium"><label htmlFor="edit-category">Category</label><select id="edit-category" name="category" value={category} onChange={(event) => { const next = event.target.value as typeof category; setCategory(next); setSubcategory(CATEGORY_SUBCATEGORIES[next][0]); }} className={fieldClass}>{LISTING_CATEGORIES.map((item) => <option key={item}>{item}</option>)}</select></div>
+        <div className="text-sm font-medium"><label htmlFor="edit-subcategory">Device type</label><select id="edit-subcategory" name="subcategory" value={subcategory} onChange={(event) => setSubcategory(event.target.value as typeof subcategory)} className={fieldClass}>{CATEGORY_SUBCATEGORIES[category].map((item) => <option key={item}>{item}</option>)}</select></div>
         <label className="text-sm font-medium">Brand<input name="brand" defaultValue={listing.brand} required maxLength={80} className={fieldClass} /></label>
         <label className="text-sm font-medium">Model<input name="model" defaultValue={listing.model} required maxLength={120} className={fieldClass} /></label>
         <label className="text-sm font-medium">Variant or specs<input name="variant" defaultValue={listing.variant ?? ""} maxLength={120} className={fieldClass} /></label>
-        <label className="text-sm font-medium">Condition<select name="condition" defaultValue={listing.condition} className={fieldClass}>{CONDITIONS.map((item) => <option key={item}>{item}</option>)}</select></label>
+        <div className="text-sm font-medium"><label htmlFor="edit-condition">Condition</label><select id="edit-condition" name="condition" defaultValue={listing.condition} className={fieldClass}>{CONDITIONS.map((item) => <option key={item}>{item}</option>)}</select></div>
         <label className="text-sm font-medium">Price (PKR)<input name="price_pkr" type="number" defaultValue={listing.price_pkr} min="1" max="1000000000" step="1" required className={fieldClass} /></label>
-        <label className="text-sm font-medium">City<select name="city" defaultValue={listing.city} className={fieldClass}>{PAKISTAN_CITIES.map((item) => <option key={item}>{item}</option>)}</select></label>
+        <div className="text-sm font-medium"><label htmlFor="edit-city">City</label><select id="edit-city" name="city" defaultValue={listing.city} className={fieldClass}>{PAKISTAN_CITIES.map((item) => <option key={item}>{item}</option>)}</select></div>
         <label className="text-sm font-medium">Area<input name="area" defaultValue={listing.area} required maxLength={100} className={fieldClass} /></label>
         {category === "Phones" && <>
-          <label className="text-sm font-medium">PTA status<select name="pta_status" defaultValue={listing.pta_status} className={fieldClass}>{PTA_STATUSES.filter((item) => item !== "Not applicable").map((item) => <option key={item}>{item}</option>)}</select></label>
+          <div className="text-sm font-medium"><label htmlFor="edit-pta-status">PTA status</label><select id="edit-pta-status" name="pta_status" defaultValue={listing.pta_status} className={fieldClass}>{PTA_STATUSES.filter((item) => item !== "Not applicable").map((item) => <option key={item}>{item}</option>)}</select></div>
           <label className="text-sm font-medium">IMEI last four digits<input name="imei_last_four" defaultValue={listing.imei_last_four ?? ""} pattern="[0-9]{4}" maxLength={4} className={fieldClass} /></label>
         </>}
       </div>
