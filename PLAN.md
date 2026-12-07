@@ -522,6 +522,17 @@ skipped. Against the same 103-row thread the journey fetches the endpoint as the
 buyer and matches exactly 100 rows whose last body is the seller's reply, with
 the oldest filler absent.
 
+An open conversation now catches up when the reader returns to the tab.
+`ConversationRefresh` is a client component that calls `router.refresh()` on
+window focus and on `visibilitychange` to visible, so a reply that arrived while
+the tab was in the background appears without a manual reload; client state such
+as a typed draft survives the refresh. PROVEN at `55e0e87`
+([47881829188](https://github.com/Mushahid-Ahmed/Amazon-Clone-8x/actions/runs/47881829188)):
+quality, database and marketplace-local all passed, staging-security stayed
+skipped. The journey leaves the buyer sitting on the conversation page, has the
+seller send the reply from their own context, then focuses the buyer's page and
+finds the reply without any navigation.
+
 Staging-backed database, auth, upload, RLS and rate-limit proof, Upstash 429,
 SMS/email delivery, Turnstile verification, hosted Supabase staging, Vercel
 deployment and custom-domain behavior remain BLOCKED: no staging project,
