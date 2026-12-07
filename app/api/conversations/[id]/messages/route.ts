@@ -24,10 +24,11 @@ export const GET = withApi(async (_request, context) => {
     .from("messages")
     .select("id,sender_id,body,created_at")
     .eq("conversation_id", id)
-    .order("created_at", { ascending: true })
+    // Newest first so a long thread keeps its latest messages; reversed for the response.
+    .order("created_at", { ascending: false })
     .limit(100);
   if (error) throw new ApiError(502, "MESSAGES_UNAVAILABLE", "Could not load messages.");
-  return ok({ messages: data ?? [] });
+  return ok({ messages: (data ?? []).slice().reverse() });
 });
 
 export const POST = withApi(async (request, context) => {

@@ -651,6 +651,12 @@ test("local browser journey publishes, discovers, messages, reports, moderates, 
     await check(buyer.page.getByRole("list", { name: "Conversation messages" }).getByRole("listitem")).toHaveCount(100);
     await check(buyer.page.getByText("History filler 101", { exact: true })).toBeVisible();
     await check(buyer.page.getByText("History filler 1", { exact: true })).toHaveCount(0);
+    const threadResponse = await buyer.page.request.get(`/api/conversations/${conversationId}/messages`);
+    check(threadResponse.status()).toBe(200);
+    const thread = (await threadResponse.json() as { messages: { body: string }[] }).messages;
+    check(thread).toHaveLength(100);
+    check(thread[thread.length - 1]?.body).toBe(sellerReply);
+    check(thread.some((message) => message.body === "History filler 1")).toBe(false);
     const outsiderResponse = await outsider.page.goto(`/messages/${conversationId}`);
     check(outsiderResponse?.status()).toBe(404);
     await check(outsider.page.getByText(buyerMessage, { exact: true })).toHaveCount(0);
