@@ -678,6 +678,24 @@ signature answers 200 again. PROVEN at `c8ea322`
 quality, database and marketplace-local all passed, staging-security stayed
 skipped.
 
+An email-created account can verify a phone without leaving the app. The
+account page hosts a two-step form: the first POST starts the change and always
+answers "If this number can receive a verification code, one has been sent.";
+the second POST exchanges the code through `verifyOtp` with type
+`phone_change`, which persists the new session cookies. The local stack had
+`auth.sms.enable_confirmations = false`, which means GoTrue autoconfirmed the
+phone change and never issued a code, so the confirm step answered 400; the
+config now requires confirmation and the `[auth.sms.test_otp]` map supplies the
+code. The journey signs in an email-only account, proves it cannot contact a
+seller (403 `PHONE_NOT_VERIFIED`), verifies the number through the account page,
+then asserts the stored profile row is `923000000006|verified` (GoTrue keeps
+the number without the plus), `GET /api/auth/session` reports
+`phone_verified: true`, and the same account now opens a conversation. PROVEN
+at `19061c5` and its retry `8b4521a`
+([47928709556](https://github.com/Mushahid-Ahmed/Amazon-Clone-8x/actions/runs/47928709556)):
+quality, database and marketplace-local all passed, staging-security stayed
+skipped.
+
 Staging-backed database, auth, upload, RLS and rate-limit proof, Upstash 429,
 SMS/email delivery, Turnstile verification, hosted Supabase staging, Vercel
 deployment and custom-domain behavior remain BLOCKED: no staging project,
