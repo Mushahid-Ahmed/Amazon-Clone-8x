@@ -82,6 +82,7 @@ test("local browser journey publishes, discovers, messages, reports, moderates, 
     "NEXT_PUBLIC_SUPABASE_ANON_KEY",
     "SUPABASE_SERVICE_ROLE_KEY",
     "TEST_DATABASE_URL",
+    "CRON_SECRET",
   ] as const;
   const missingVariables = requiredVariables.filter((name) => !process.env[name]);
   if (missingVariables.length) {
@@ -113,6 +114,7 @@ test("local browser journey publishes, discovers, messages, reports, moderates, 
   const tempDirectory = await mkdtemp(join(tmpdir(), "techdrop-local-journey-"));
   const sellerNotes = `Phase 7 browser journey ${randomUUID()}`;
   const samsungNotes = `Phase 7 cross-brand fixture ${randomUUID()}`;
+  const oneplusNotes = `Phase 7 expiry fixture ${randomUUID()}`;
   const reportDetails = `Phase 7 UI report ${randomUUID().replace(/[0-9-]/g, "")}`;
   const buyerMessage = "Is this Motorola device available for inspection?";
   const sellerReply = "Yes, you can inspect it in person.";
@@ -295,8 +297,10 @@ test("local browser journey publishes, discovers, messages, reports, moderates, 
 
     const motorolaImage = await createFixtureImage(tempDirectory, "motorola", "#2f5e83", "#ed9b40");
     const samsungImage = await createFixtureImage(tempDirectory, "samsung", "#476c54", "#d95763");
+    const oneplusImage = await createFixtureImage(tempDirectory, "oneplus", "#5b4b8a", "#8fd14f");
     const motorolaTitle = "Motorola Edge 2022 8 GB RAM 128 GB";
     const samsungTitle = "Samsung Galaxy S8 64 GB";
+    const oneplusTitle = "OnePlus Nord 3 16 GB RAM 256 GB";
 
     await seller.page.goto("/sell");
     check(seller.page.getByText("Marketplace setup is incomplete")).toHaveCount(0);
@@ -408,6 +412,57 @@ test("local browser journey publishes, discovers, messages, reports, moderates, 
     check(samsungRows[0].seller_id).toBe(seller.id);
     check(samsungRows[0].status).toBe("pending_review");
 
+    const oneplusBytes = await readFile(oneplusImage);
+    const oneplusSign = await seller.page.request.post("/api/uploads/sign", {
+      data: { content_type: "image/jpeg", size: oneplusBytes.byteLength },
+    });
+    check(oneplusSign.status()).toBe(200);
+    const oneplusSigned = await oneplusSign.json() as { path: string; upload_url: string };
+    storageObjects.push({ bucket: "listing-uploads", path: oneplusSigned.path });
+    const oneplusTransfer = await fetch(oneplusSigned.upload_url, {
+      method: "PUT",
+      headers: { "Content-Type": "image/jpeg", "x-upsert": "false" },
+      body: oneplusBytes,
+    });
+    check(oneplusTransfer.ok).toBe(true);
+    const oneplusFinalize = await seller.page.request.post("/api/uploads/finalize", {
+      data: { path: oneplusSigned.path },
+    });
+    check(oneplusFinalize.status()).toBe(200);
+    const oneplusFinalized = await oneplusFinalize.json() as { path: string };
+    storageObjects.push({ bucket: "listing-images", path: oneplusFinalized.path });
+    const oneplusCreate = await seller.page.request.post("/api/listings", {
+      data: {
+        brand: "OnePlus",
+        model: "Nord 3",
+        category: "Phones",
+        subcategory: "Smartphone",
+        variant: "16 GB RAM 256 GB",
+        condition: "Good",
+        price_pkr: 120000,
+        city: "Multan",
+        area: "Phase 7 QA fixture",
+        pta_status: "Unknown",
+        imei_last_four: "",
+        seller_notes: oneplusNotes,
+        images: [oneplusFinalized.path],
+      },
+    });
+    check(oneplusCreate.status()).toBe(201);
+    const oneplusResult = await oneplusCreate.json() as { listing: { id: string; title: string } };
+    fixtureListingIds.push(oneplusResult.listing.id);
+    check(oneplusResult.listing.title).toBe(oneplusTitle);
+    const { data: oneplusRows, error: oneplusRowsError } = await service.from("listings")
+      .select("id,seller_id,status,images")
+      .eq("id", oneplusResult.listing.id)
+      .eq("seller_notes", oneplusNotes);
+    if (oneplusRowsError || oneplusRows?.length !== 1) {
+      throw new Error("Could not verify the local OnePlus expiry listing fixture.");
+    }
+    storageObjects.push(...(oneplusRows[0].images ?? []).map((path: string) => ({ bucket: "listing-images" as const, path })));
+    check(oneplusRows[0].seller_id).toBe(seller.id);
+    check(oneplusRows[0].status).toBe("pending_review");
+
     await admin.page.goto("/admin");
     check(admin.page.getByRole("heading", { name: "Trust and safety" })).toBeVisible();
     const approveListing = async (title: string, listingId: string) => {
@@ -430,12 +485,13 @@ test("local browser journey publishes, discovers, messages, reports, moderates, 
     };
     await approveListing(motorolaTitle, motorolaListing.id);
     await approveListing(samsungTitle, samsungResult.listing.id);
+    await approveListing(oneplusTitle, oneplusResult.listing.id);
     const activeStatus = runLocalSql(databaseUrl, `
       select count(*) from public.listings
-      where id = any(${sqlUuidArray([motorolaListing.id, samsungResult.listing.id])})
+      where id = any(${sqlUuidArray([motorolaListing.id, samsungResult.listing.id, oneplusResult.listing.id])})
         and status = 'active';
     `);
-    check(activeStatus).toBe("2");
+    check(activeStatus).toBe("3");
 
     const publicContext = await browser.newContext();
     contexts.push(publicContext);
@@ -445,6 +501,8 @@ test("local browser journey publishes, discovers, messages, reports, moderates, 
     await check(publicSamsungCard).toBeVisible();
     await publicPage.goto("/search?q=Motorola%20Edge%202022");
     await check(publicPage.locator("article").filter({ hasText: motorolaTitle })).toBeVisible();
+    await publicPage.goto("/search?q=OnePlus%20Nord%203");
+    await check(publicPage.locator("article").filter({ hasText: oneplusTitle })).toBeVisible();
     await publicContext.close();
 
     await buyer.page.goto("/search?q=Motorola%20Edge%202022");
@@ -617,7 +675,7 @@ test("local browser journey publishes, discovers, messages, reports, moderates, 
 
     const filterForm = buyer.page.locator("form").filter({ has: buyer.page.getByLabel("Max PKR") });
     await buyer.page.goto("/search");
-    await check(buyer.page.getByText("2 active listings", { exact: true })).toBeVisible();
+    await check(buyer.page.getByText("3 active listings", { exact: true })).toBeVisible();
     await filterForm.getByLabel("Brand", { exact: true }).selectOption("Motorola");
     await filterForm.getByRole("button", { name: "Search" }).click();
     await check(buyer.page).toHaveURL(/[?&]brand=Motorola(&|$)/);
@@ -642,18 +700,82 @@ test("local browser journey publishes, discovers, messages, reports, moderates, 
     await buyer.page.goto("/search?city=Karachi");
     await check(buyer.page.locator("article").filter({ hasText: motorolaTitle })).toBeVisible();
     await check(buyer.page.locator("article").filter({ hasText: samsungTitle })).toHaveCount(0);
-    await buyer.page.goto("/search?min_price=100000");
+    await buyer.page.goto("/search?min_price=200000");
     await check(buyer.page.locator("article").filter({ hasText: motorolaTitle })).toBeVisible();
     await check(buyer.page.locator("article").filter({ hasText: samsungTitle })).toHaveCount(0);
     await buyer.page.goto("/search?q=Samsung&city=Lahore");
     await check(buyer.page.locator("article").filter({ hasText: samsungTitle })).toBeVisible();
     await check(buyer.page.locator("article").filter({ hasText: motorolaTitle })).toHaveCount(0);
+    await buyer.page.goto("/search?q=OnePlus&city=Multan");
+    await check(buyer.page.locator("article").filter({ hasText: oneplusTitle })).toBeVisible();
+    await check(buyer.page.locator("article").filter({ hasText: motorolaTitle })).toHaveCount(0);
+    await check(buyer.page.locator("article").filter({ hasText: samsungTitle })).toHaveCount(0);
+
+    const cronUnauthorized = await outsider.page.request.get("/api/cron/expire-listings");
+    check(cronUnauthorized.status()).toBe(401);
+    const { error: backdateError } = await service.from("listings")
+      .update({ expires_at: new Date(Date.now() - 60_000).toISOString() })
+      .eq("id", oneplusResult.listing.id);
+    check(backdateError).toBeNull();
+    const cronRun = await outsider.page.request.get("/api/cron/expire-listings", {
+      headers: { authorization: `Bearer ${process.env.CRON_SECRET}` },
+    });
+    check(cronRun.status()).toBe(200);
+    const cronResult = await cronRun.json() as { status: string; expired: number };
+    check(cronResult.status).toBe("ok");
+    check(cronResult.expired).toBe(1);
+    check(runLocalSql(databaseUrl, `
+      select status from public.listings where id = ${sqlLiteral(oneplusResult.listing.id)};
+    `)).toBe("expired");
+    await outsider.page.goto("/search?q=OnePlus%20Nord%203");
+    await check(outsider.page.locator("article").filter({ hasText: oneplusTitle })).toHaveCount(0);
+    const expiredListingVisit = await outsider.page.goto(`/listing/${oneplusResult.listing.id}`);
+    check(expiredListingVisit?.status()).toBe(404);
+
+    await seller.page.goto("/seller/listings");
+    const expiredOwnCard = seller.page.locator("article").filter({ hasText: oneplusTitle });
+    await check(expiredOwnCard).toHaveCount(1);
+    await check(expiredOwnCard).toContainText("Status: expired");
+    await check(expiredOwnCard.getByRole("button", { name: "Remove" })).toHaveCount(0);
+    await check(expiredOwnCard.getByRole("link", { name: "Edit" })).toHaveCount(0);
+    await buyer.page.goto("/search");
+    await check(buyer.page.getByText("2 active listings", { exact: true })).toBeVisible();
+
+    const motorolaOwnCard = seller.page.locator("article").filter({ hasText: motorolaTitle });
+    await check(motorolaOwnCard).toHaveCount(1);
+    await check(motorolaOwnCard).toContainText("Status: active");
+    await motorolaOwnCard.getByRole("button", { name: "Mark as sold" }).click();
+    await check(motorolaOwnCard.getByText("Mark this listing as sold? It will no longer appear in search.")).toBeVisible();
+    await motorolaOwnCard.getByRole("button", { name: "Confirm mark sold" }).click();
+    await check(seller.page.getByText("Listing marked as sold.", { exact: true })).toBeVisible();
+    await check(motorolaOwnCard).toContainText("Status: sold");
+    await check(motorolaOwnCard.getByRole("link", { name: "Edit" })).toHaveCount(0);
+    await check(motorolaOwnCard.getByRole("button", { name: "Remove" })).toHaveCount(0);
+    check(runLocalSql(databaseUrl, `
+      select status from public.listings where id = ${sqlLiteral(motorolaListing.id)};
+    `)).toBe("sold");
+    await outsider.page.goto("/search?q=Motorola%20Edge%202022");
+    await check(outsider.page.locator("article").filter({ hasText: motorolaTitle })).toHaveCount(0);
+    const soldListingVisit = await outsider.page.goto(`/listing/${motorolaListing.id}`);
+    check(soldListingVisit?.status()).toBe(404);
+    await buyer.page.goto("/search");
+    await check(buyer.page.getByText("1 active listing", { exact: true })).toBeVisible();
 
     await seller.page.goto("/seller/listings");
     const removableOwnCard = seller.page.locator("article").filter({ hasText: samsungTitle });
     await check(removableOwnCard).toHaveCount(1);
     await removableOwnCard.getByRole("button", { name: "Remove" }).click();
-    await check(removableOwnCard).toHaveCount(0);
+    await check(removableOwnCard.getByText("Remove this listing? Buyer conversations stay available.")).toBeVisible();
+    await removableOwnCard.getByRole("button", { name: "Cancel" }).click();
+    await check(removableOwnCard.getByRole("button", { name: "Remove" })).toBeVisible();
+    check(runLocalSql(databaseUrl, `
+      select status from public.listings where id = ${sqlLiteral(samsungResult.listing.id)};
+    `)).toBe("active");
+    await removableOwnCard.getByRole("button", { name: "Remove" }).click();
+    await removableOwnCard.getByRole("button", { name: "Confirm remove" }).click();
+    await check(seller.page.getByText("Listing removed.", { exact: true })).toBeVisible();
+    await check(removableOwnCard).toContainText("Status: removed");
+    await check(removableOwnCard.getByRole("button", { name: "Remove" })).toHaveCount(0);
     check(runLocalSql(databaseUrl, `
       select status from public.listings where id = ${sqlLiteral(samsungResult.listing.id)};
     `)).toBe("removed");
@@ -662,8 +784,8 @@ test("local browser journey publishes, discovers, messages, reports, moderates, 
     await outsider.page.goto("/search?q=Samsung%20Galaxy%20S8");
     await check(outsider.page.locator("article").filter({ hasText: samsungTitle })).toHaveCount(0);
     await outsider.page.goto("/search");
-    await check(outsider.page.getByText("1 active listing", { exact: true })).toBeVisible();
-    await check(outsider.page.locator("article").filter({ hasText: motorolaTitle })).toBeVisible();
+    await check(outsider.page.getByText("0 active listings", { exact: true })).toBeVisible();
+    await check(outsider.page.getByRole("heading", { name: "No active listings yet" })).toBeVisible();
     await seller.page.reload();
     const removedOwnCard = seller.page.locator("article").filter({ hasText: samsungTitle });
     await check(removedOwnCard).toHaveCount(1);

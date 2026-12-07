@@ -6,12 +6,16 @@ import { useEffect, useState } from "react";
 import { formatPkr, getListingImageUrl, type Listing } from "../../../lib/marketplace";
 
 type ApiResult = { listings?: Listing[]; error?: { message?: string } };
+type PendingAction = { id: string; status: "sold" | "removed" };
 
 export default function MyListingsPage() {
   const [listings, setListings] = useState<Listing[]>([]);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [notice, setNotice] = useState("");
+  const [actionNotice, setActionNotice] = useState("");
+  const [pendingAction, setPendingAction] = useState<PendingAction | null>(null);
+  const [busyId, setBusyId] = useState("");
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -27,14 +31,25 @@ export default function MyListingsPage() {
       .finally(() => setLoading(false));
   }, []);
 
-  async function removeListing(id: string) {
-    const response = await fetch(`/api/listings/${id}`, { method: "DELETE" });
+  async function updateStatus(id: string, status: PendingAction["status"]) {
+    setBusyId(id);
+    setError("");
+    const response = await fetch(`/api/listings/${id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ status }),
+    });
     const result = await response.json() as { error?: { message?: string } };
     if (!response.ok) {
-      setError(result.error?.message ?? "Could not remove listing.");
+      setError(result.error?.message ?? "Could not update listing.");
+      setPendingAction(null);
+      setBusyId("");
       return;
     }
-    setListings((current) => current.filter((listing) => listing.id !== id));
+    setListings((current) => current.map((listing) => listing.id === id ? { ...listing, status } : listing));
+    setActionNotice(status === "sold" ? "Listing marked as sold." : "Listing removed.");
+    setPendingAction(null);
+    setBusyId("");
   }
 
   return (
@@ -47,6 +62,7 @@ export default function MyListingsPage() {
         <Link href="/sell" className="rounded-full bg-accent px-5 py-2.5 text-sm font-semibold text-white">List a device</Link>
       </div>
       {notice && <p role="status" className="mt-6 rounded-xl bg-surface p-4 text-sm">Your listing was {notice} successfully.</p>}
+      {actionNotice && <p role="status" className="mt-6 rounded-xl bg-surface p-4 text-sm">{actionNotice}</p>}
       {error && <p role="alert" className="mt-6 rounded-xl bg-red-50 p-4 text-sm text-danger">{error}</p>}
       {loading ? <p className="mt-8 text-sm text-text-secondary">Loading your listings…</p> : null}
       {!loading && !error && listings.length === 0 && (
@@ -66,10 +82,23 @@ export default function MyListingsPage() {
               <p className="mt-1 text-sm text-text-secondary">{formatPkr(listing.price_pkr)} · {listing.city}</p>
               <p className="mt-1 text-xs font-medium capitalize text-text-secondary">Status: {listing.status.replace("_", " ")}</p>
             </div>
-            {["draft", "pending_review", "active"].includes(listing.status) && <>
-              <Link href={`/sell/${listing.id}`} className="rounded-full border border-border px-4 py-2 text-sm font-semibold hover:bg-surface">Edit</Link>
-              <button type="button" onClick={() => removeListing(listing.id)} className="rounded-full border border-border px-4 py-2 text-sm font-semibold hover:bg-surface">Remove</button>
-            </>}
+            {["draft", "pending_review", "active"].includes(listing.status) && (
+              pendingAction?.id === listing.id ? <>
+                <p className="basis-full text-sm text-text-secondary">
+                  {pendingAction.status === "sold"
+                    ? "Mark this listing as sold? It will no longer appear in search."
+                    : "Remove this listing? Buyer conversations stay available."}
+                </p>
+                <button type="button" disabled={busyId === listing.id} onClick={() => updateStatus(listing.id, pendingAction.status)} className="rounded-full bg-accent px-4 py-2 text-sm font-semibold text-white disabled:opacity-60">
+                  {pendingAction.status === "sold" ? "Confirm mark sold" : "Confirm remove"}
+                </button>
+                <button type="button" onClick={() => setPendingAction(null)} className="rounded-full border border-border px-4 py-2 text-sm font-semibold hover:bg-surface">Cancel</button>
+              </> : <>
+                <Link href={`/sell/${listing.id}`} className="rounded-full border border-border px-4 py-2 text-sm font-semibold hover:bg-surface">Edit</Link>
+                {listing.status === "active" && <button type="button" onClick={() => setPendingAction({ id: listing.id, status: "sold" })} className="rounded-full border border-border px-4 py-2 text-sm font-semibold hover:bg-surface">Mark as sold</button>}
+                <button type="button" onClick={() => setPendingAction({ id: listing.id, status: "removed" })} className="rounded-full border border-border px-4 py-2 text-sm font-semibold hover:bg-surface">Remove</button>
+              </>
+            )}
           </article>
         ))}
       </div>
