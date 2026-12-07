@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { z } from "zod";
 import AdminDashboard from "../../components/admin/AdminDashboard";
+import { isMissingSessionError } from "../../lib/supabase/auth";
 import { createSupabaseServerClient, hasSupabaseConfig } from "../../lib/supabase/server";
 
 export const dynamic = "force-dynamic";
@@ -22,7 +23,7 @@ export default async function AdminPage() {
   }
   const supabase = await createSupabaseServerClient();
   const { data: { user }, error: authError } = await supabase.auth.getUser();
-  if (authError) throw new Error(`Could not check admin session: ${authError.message}`);
+  if (authError && !isMissingSessionError(authError)) throw new Error(`Could not check admin session: ${authError.message}`);
   if (!user) redirect("/auth");
   const { data: isAdmin, error: adminError } = await supabase.rpc("is_marketplace_admin");
   if (adminError) throw new Error(`Could not verify admin access: ${adminError.message}`);

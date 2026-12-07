@@ -1,6 +1,10 @@
 import { ApiError } from "../server/http";
 import { createSupabaseServerClient } from "./server";
 
+export function isMissingSessionError(error: unknown): boolean {
+  return error instanceof Error && error.name === "AuthSessionMissingError";
+}
+
 export async function requireVerifiedPhoneUser() {
   const supabase = await createSupabaseServerClient();
   const { data: { user }, error } = await supabase.auth.getUser();

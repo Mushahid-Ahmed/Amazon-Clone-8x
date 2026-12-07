@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { isMissingSessionError } from "../../lib/supabase/auth";
 import { createSupabaseServerClient, hasSupabaseConfig } from "../../lib/supabase/server";
 
 export const metadata: Metadata = { title: "Messages", robots: { index: false, follow: false } };
@@ -12,7 +13,7 @@ export default async function MessagesPage() {
   }
   const supabase = await createSupabaseServerClient();
   const { data: { user }, error: authError } = await supabase.auth.getUser();
-  if (authError) throw new Error(`Could not check your session: ${authError.message}`);
+  if (authError && !isMissingSessionError(authError)) throw new Error(`Could not check your session: ${authError.message}`);
   if (!user) redirect("/auth");
   const { data: conversations, error } = await supabase
     .from("conversations")

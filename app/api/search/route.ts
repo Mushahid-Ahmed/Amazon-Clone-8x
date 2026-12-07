@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { LISTING_CATEGORIES, LISTING_SUBCATEGORIES, PAKISTAN_CITIES, PTA_STATUSES } from "../../../lib/marketplace";
 import { ApiError, ok, parseQuery, rateLimitIp, rateLimitUser, withApi } from "../../../lib/server/http";
+import { isMissingSessionError } from "../../../lib/supabase/auth";
 import { createSupabaseServerClient, hasSupabaseConfig } from "../../../lib/supabase/server";
 import { searchMarketplace } from "../../../lib/structured-search";
 
@@ -32,7 +33,7 @@ export const GET = withApi(async (request) => {
   }
   const supabase = await createSupabaseServerClient();
   const { data: { user }, error: authError } = await supabase.auth.getUser();
-  if (authError) throw new ApiError(502, "AUTH_CHECK_FAILED", "Could not verify the current session.");
+  if (authError && !isMissingSessionError(authError)) throw new ApiError(502, "AUTH_CHECK_FAILED", "Could not verify the current session.");
   if (user) await rateLimitUser(user.id, "search", 120, 60_000);
   const input = parseQuery(searchSchema, request.url);
   const result = await searchMarketplace(input.q, {

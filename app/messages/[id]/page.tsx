@@ -6,6 +6,7 @@ import ConversationRefresh from "../../../components/marketplace/ConversationRef
 import MessageComposer from "../../../components/marketplace/MessageComposer";
 import { formatPkr, getListingImageUrl } from "../../../lib/marketplace";
 import { getActiveListing } from "../../../lib/marketplace-server";
+import { isMissingSessionError } from "../../../lib/supabase/auth";
 import { createSupabaseServerClient, hasSupabaseConfig } from "../../../lib/supabase/server";
 
 export const metadata: Metadata = { title: "Conversation", robots: { index: false, follow: false } };
@@ -18,7 +19,7 @@ export default async function ConversationPage({ params }: Props) {
   const { id } = await params;
   const supabase = await createSupabaseServerClient();
   const { data: { user }, error: authError } = await supabase.auth.getUser();
-  if (authError) throw new Error(`Could not check your session: ${authError.message}`);
+  if (authError && !isMissingSessionError(authError)) throw new Error(`Could not check your session: ${authError.message}`);
   if (!user) redirect("/auth");
 
   const { data: conversation, error: conversationError } = await supabase

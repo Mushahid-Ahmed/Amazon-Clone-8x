@@ -623,8 +623,15 @@ test("local browser journey publishes, discovers, messages, reports, moderates, 
       select count(*) from public.messages where conversation_id = ${sqlLiteral(conversationId)};
     `)).toBe("1");
     await publicPage.goto(`/listing/${motorolaListing.id}`);
+    await check(publicPage.getByRole("link", { name: "Sign in", exact: true })).toBeVisible();
+    const guestSession = await publicPage.request.get("/api/auth/session");
+    check(guestSession.status()).toBe(200);
+    const guestSessionBody = await guestSession.json() as { signed_in?: boolean };
+    check(guestSessionBody.signed_in).toBe(false);
+    await check(publicPage.getByRole("alert").filter({ hasText: "Could not check the current session." })).toHaveCount(0);
     await publicPage.getByRole("button", { name: "Message seller" }).click();
-    await check(publicPage.getByRole("alert")).toHaveText("Sign in to contact a seller.");
+    await check(publicPage.getByRole("alert").filter({ hasText: "Sign in to contact a seller." }))
+      .toHaveText("Sign in to contact a seller.");
     await check(publicPage.getByRole("link", { name: "Sign in to contact the seller" })).toHaveAttribute("href", "/auth");
     const guestContact = await publicPage.request.post("/api/conversations", { data: { listing_id: motorolaListing.id } });
     check(guestContact.status()).toBe(401);
@@ -634,6 +641,8 @@ test("local browser journey publishes, discovers, messages, reports, moderates, 
     check(guestThread.status()).toBe(401);
     const guestThreadBody = await guestThread.json() as { error?: { code?: string } };
     check(guestThreadBody.error?.code).toBe("UNAUTHENTICATED");
+    const guestSearch = await publicPage.request.get("/api/search?q=Motorola%20Edge%202022");
+    check(guestSearch.status()).toBe(200);
     await publicPage.goto("/messages");
     check(new URL(publicPage.url()).pathname).toBe("/auth");
     await publicContext.close();
