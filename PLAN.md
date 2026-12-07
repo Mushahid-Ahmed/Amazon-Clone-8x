@@ -545,6 +545,21 @@ fresh OnePlus card, backdates that row by three days with Postgres, reloads the
 search and finds "Listed 3 days ago", then finds the Listed row reading "today"
 on the Motorola page.
 
+Chat now refuses contact details and self-contact, and the journey proves both
+on real data. A message containing an email pattern or ten or more digits is
+rejected by `send_marketplace_message`; the composer shows "Message could not be
+sent. Check the conversation and avoid sharing contact or identity numbers.", the
+database still holds exactly the one earlier message, and the rejected draft
+stays in the single labeled textarea, whose accessible name is "Message". The
+seller posting their own listing through the conversations API gets 400
+`CONVERSATION_FAILED` and no second conversation row. PROVEN at `632d300`
+([47889746157](https://github.com/Mushahid-Ahmed/Amazon-Clone-8x/actions/runs/47889746157)):
+quality, database and marketplace-local all passed, staging-security stayed
+skipped. A local replica with the same wrapping label kept a stable label match
+before and after a rejected submit, so the journey now asserts the textarea
+count, value and accessible name directly instead of re-resolving the label
+after the error.
+
 Staging-backed database, auth, upload, RLS and rate-limit proof, Upstash 429,
 SMS/email delivery, Turnstile verification, hosted Supabase staging, Vercel
 deployment and custom-domain behavior remain BLOCKED: no staging project,
