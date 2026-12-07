@@ -563,14 +563,49 @@ after the error.
 A sold listing locks its conversations at the server, not only in the UI. The
 listing trigger closes every open conversation when the seller marks the item
 sold; the buyer then sees the closed notice and a disabled composer, and posting
-to the messages API answers 400 `MESSAGE_FAILED` with the message count
-unchanged. A buyer cannot restart contact either: posting the sold listing to
-the conversations API answers 400 `CONVERSATION_FAILED`. PROVEN at `b28bf89`
+to the messages API is refused without inserting a row. A buyer cannot restart
+contact either: posting the sold listing to the conversations API answers 400
+`CONVERSATION_FAILED`. PROVEN at `b28bf89`
 ([47896912391](https://github.com/Mushahid-Ahmed/Amazon-Clone-8x/actions/runs/47896912391)):
 quality, database and marketplace-local all passed, staging-security stayed
 skipped. The journey disables both the textarea and the Send button, counts the
 conversation's rows before and after the rejected send, and confirms the sold
 listing rejects a fresh conversation request.
+
+The composer now describes its rules to assistive technology. The textarea
+points `aria-describedby` at the contact-detail hint, appends the rejection
+alert when a send fails, and flips `aria-invalid`; the journey reads the helper
+ids, checks both paragraphs, and confirms the accessible description carries the
+rule plus the rejection and the accessible name stays "Message". PROVEN at
+`91e0037` ([47898688568](https://github.com/Mushahid-Ahmed/Amazon-Clone-8x/actions/runs/47898688568)):
+quality, database and marketplace-local all passed, staging-security stayed
+skipped.
+
+Rejected sends now answer with the actual reason. The messages API maps the
+send RPC's failures to `MESSAGE_FAILED` for contact details, 429
+`MESSAGE_RATE_LIMITED` and 429 `MESSAGE_DAILY_LIMIT`, 409 `CONVERSATION_CLOSED`,
+403 `ACCOUNT_BLOCKED` and `MESSAGE_INVALID` for length, each with its own copy,
+instead of telling every user to avoid contact details. The journey inserts
+twelve recent rows for the buyer, receives 429 with the too-quick copy, deletes
+the rows, and later receives 409 `CONVERSATION_CLOSED` with matching copy on the
+sold thread. PROVEN at `8011627`
+([47907147065](https://github.com/Mushahid-Ahmed/Amazon-Clone-8x/actions/runs/47907147065)):
+quality, database and marketplace-local all passed, staging-security stayed
+skipped; the earlier attempt at `3caa52f` ended in a GitHub-side startup failure
+before any job ran, so this run carries both changes.
+
+Anonymous visitors are now cleanly signed out. Supabase reports a missing
+session as `AuthSessionMissingError`, which the app treated as a failure: every
+guest page showed a red "Could not check the current session." in the nav, and
+the inbox, conversation and admin pages rendered 500 instead of redirecting.
+`isMissingSessionError` narrows that one error, the session API answers
+`signed_in: false`, those pages redirect to `/auth`, and the anonymous search
+API keeps working. PROVEN at `8011627`
+([47907147065](https://github.com/Mushahid-Ahmed/Amazon-Clone-8x/actions/runs/47907147065)):
+the guest context loads a listing, sees the Sign in link with no session error,
+gets 200 and `signed_in: false` from the session API, clicks Message seller to
+see the sign-in prompt with its link, is refused 401 with `UNAUTHENTICATED` by
+both messaging APIs, gets 200 from search, and lands on `/auth` from the inbox.
 
 Staging-backed database, auth, upload, RLS and rate-limit proof, Upstash 429,
 SMS/email delivery, Turnstile verification, hosted Supabase staging, Vercel
