@@ -137,3 +137,35 @@ test("resolves the Phase 6 popular phone aliases to a model and brand", () => {
     expect(parsed.searchText).toBe("");
   }
 });
+
+test("generated bare-number model aliases never hijack a longer model phrase", () => {
+  const catalogAliases: SearchAliases = {
+    ...aliases,
+    brands: [
+      ...aliases.brands,
+      { alias: "oneplus", brand: "OnePlus" },
+      { alias: "iphone", brand: "Apple" },
+    ],
+    models: [
+      ...aliases.models,
+      { alias: "oneplus 3", brand: "OnePlus", model: "OnePlus 3" },
+      { alias: "3", brand: "OnePlus", model: "OnePlus 3" },
+      { alias: "13", brand: "Apple", model: "iPhone 13" },
+    ],
+  };
+
+  const phrase = parseSearchQuery("OnePlus Nord 3", catalogAliases);
+  expect(phrase.filters.brand).toBe("OnePlus");
+  expect(phrase.filters.model).toBeUndefined();
+  expect(phrase.searchText).toBe("nord 3");
+
+  const exact = parseSearchQuery("OnePlus 3", catalogAliases);
+  expect(exact.filters.brand).toBe("OnePlus");
+  expect(exact.filters.model).toBe("OnePlus 3");
+  expect(exact.searchText).toBe("");
+
+  const adjacentToBrand = parseSearchQuery("iPhone 13", catalogAliases);
+  expect(adjacentToBrand.filters.brand).toBe("Apple");
+  expect(adjacentToBrand.filters.model).toBe("iPhone 13");
+  expect(adjacentToBrand.searchText).toBe("");
+});

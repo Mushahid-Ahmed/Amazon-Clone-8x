@@ -92,6 +92,24 @@ function markConsumed(consumed: Set<number>, indexes: number[]): void {
   for (const index of indexes) consumed.add(index);
 }
 
+// Catalog aliases are generated from model names, so "OnePlus 3" also answers to a bare "3".
+// Matching that numeric alias inside a longer phrase ("OnePlus Nord 3") would silently swap the
+// model to OnePlus 3 and hide the real listing, so a bare number only counts on its own or next
+// to tokens already consumed by the brand match.
+function isFragileBareNumberMatch(
+  match: TokenMatch<{ alias: string }>,
+  tokens: string[],
+  consumed: Set<number>,
+): boolean {
+  if (!/^\d+$/.test(normalizeSearchText(match.item.alias))) return false;
+  return match.indexes.some((index) =>
+    [index - 1, index + 1].some((neighbor) => {
+      const token = tokens[neighbor];
+      return token !== undefined && !consumed.has(neighbor) && /\p{L}/u.test(token);
+    }),
+  );
+}
+
 function extractPrice(input: string): { minPrice?: number; maxPrice?: number; remaining: string } {
   const amount = "(\\d[\\d,]*(?:\\.\\d+)?\\s*(?:thousand|million|crores?|cr|lakhs?|lacs?|[km])?)";
   const range = new RegExp(`(?:\\b(?:rs\\.?|pkr)\\s*)?${amount}\\s*(?:-|to)\\s*(?:rs\\.?|pkr)?\\s*${amount}\\b`, "i");
@@ -170,7 +188,8 @@ export function parseSearchQuery(
   const hasConflictingBrands = new Set(brandMatches.map(({ item }) => item.brand)).size > 1;
   if (brandMatch) markConsumed(consumed, brandMatch.indexes);
 
-  const modelCandidates = findTokenMatches(tokens, aliases.models);
+  const modelCandidates = findTokenMatches(tokens, aliases.models)
+    .filter((match) => !isFragileBareNumberMatch(match, tokens, consumed));
   const longestModelAlias = modelCandidates[0]?.indexes.length;
   const longestCandidates = modelCandidates.filter(({ indexes }) => indexes.length === longestModelAlias);
   const preferredModels = brandMatch
