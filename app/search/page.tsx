@@ -78,6 +78,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Searc
         <p className="mt-2 text-sm text-text-secondary">
           {configured ? `${count} active ${count === 1 ? "listing" : "listings"}` : "Marketplace search is not configured."}
         </p>
+        {configured && (query || hasFilters) && <SaveSearchButton query={query} filters={overrides} />}
       </header>
 
       <form action="/search" className="mb-8 space-y-4 rounded-2xl border border-border p-5">
@@ -150,7 +151,6 @@ export default async function SearchPage({ searchParams }: { searchParams: Searc
               ? "Try removing a filter or save this search. Only active seller-created listings are shown."
               : "There are no seller-created listings available right now."}
           </p>
-          {(query || hasFilters) && <SaveSearchButton query={query} filters={overrides} />}
           {!!result?.alternatives.length && (
             <div className="mt-6 flex flex-wrap justify-center gap-3">
               {result.alternatives.map((alternative) => (
