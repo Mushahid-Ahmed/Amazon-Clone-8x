@@ -581,6 +581,24 @@ test("local browser journey publishes, discovers, messages, reports, moderates, 
     await buyer.page.getByLabel("Message", { exact: true }).fill(buyerMessage);
     await buyer.page.getByRole("button", { name: "Send message" }).click();
     await check(buyer.page.getByText(buyerMessage, { exact: true })).toBeVisible();
+    const blockedContactDraft = "Call me on +92 300 1234567";
+    const blockedMessageBox = buyer.page.getByLabel("Message", { exact: true });
+    await blockedMessageBox.fill(blockedContactDraft);
+    await buyer.page.getByRole("button", { name: "Send message" }).click();
+    await check(buyer.page.getByRole("alert").filter({ hasText: "Message could not be sent." }))
+      .toHaveText("Message could not be sent. Check the conversation and avoid sharing contact or identity numbers.");
+    if (await blockedMessageBox.count() === 0) {
+      console.info(`BLOCKED_CONTACT_DIAGNOSTICS=${JSON.stringify({
+        url: buyer.page.url(),
+        alerts: await buyer.page.getByRole("alert").allInnerTexts(),
+        body: (await buyer.page.locator("body").innerText()).slice(0, 1500),
+        errors: buyer.errors.slice(-8),
+      })}`);
+    }
+    await check(blockedMessageBox).toHaveValue(blockedContactDraft);
+    check(runLocalSql(databaseUrl, `
+      select count(*) from public.messages where conversation_id = ${sqlLiteral(conversationId)};
+    `)).toBe("1");
     await check(buyer.page.getByText("PKR 315,000", { exact: true })).toBeVisible();
     await check(buyer.page.getByRole("link", { name: "View listing" })).toHaveAttribute("href", `/listing/${motorolaListing.id}`);
     await check(buyer.page.locator(`img[alt="${motorolaTitle} listing photo"]`)).toBeVisible();
@@ -625,16 +643,6 @@ test("local browser journey publishes, discovers, messages, reports, moderates, 
     await buyer.page.bringToFront();
     await buyer.page.evaluate(() => window.dispatchEvent(new Event("focus")));
     await check(buyer.page.getByText(sellerReply, { exact: true })).toBeVisible();
-
-    const blockedContactDraft = "Call me on +92 300 1234567";
-    await buyer.page.getByLabel("Message", { exact: true }).fill(blockedContactDraft);
-    await buyer.page.getByRole("button", { name: "Send message" }).click();
-    await check(buyer.page.getByRole("alert").filter({ hasText: "Message could not be sent." }))
-      .toHaveText("Message could not be sent. Check the conversation and avoid sharing contact or identity numbers.");
-    await check(buyer.page.getByLabel("Message", { exact: true })).toHaveValue(blockedContactDraft);
-    check(runLocalSql(databaseUrl, `
-      select count(*) from public.messages where conversation_id = ${sqlLiteral(conversationId)};
-    `)).toBe("2");
 
     await buyer.page.goto("/messages");
     await check(buyer.page.getByText(`Seller: ${sellerReply}`, { exact: true })).toBeVisible();
