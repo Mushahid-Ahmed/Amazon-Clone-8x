@@ -583,12 +583,22 @@ test("local browser journey publishes, discovers, messages, reports, moderates, 
     await check(buyer.page.getByText(buyerMessage, { exact: true })).toBeVisible();
     const blockedContactDraft = "Call me on +92 300 1234567";
     const blockedMessageBox = buyer.page.getByLabel("Message", { exact: true });
+    const hintIds = (await blockedMessageBox.getAttribute("aria-describedby"))?.trim().split(/\s+/) ?? [];
+    check(hintIds).toHaveLength(1);
+    await check(buyer.page.locator(`[id="${hintIds[0]}"]`)).toHaveText("Phone numbers, email addresses and identity numbers are blocked.");
+    await check(blockedMessageBox).not.toHaveAttribute("aria-invalid", "true");
     await blockedMessageBox.fill(blockedContactDraft);
     await buyer.page.getByRole("button", { name: "Send message" }).click();
     await check(buyer.page.getByRole("alert").filter({ hasText: "Message could not be sent." }))
       .toHaveText("Message could not be sent. Check the conversation and avoid sharing contact or identity numbers.");
     const rejectedComposer = buyer.page.locator("textarea");
     await check(rejectedComposer).toHaveCount(1);
+    await check(rejectedComposer).toHaveAttribute("aria-invalid", "true");
+    const rejectedDescriptionIds = (await rejectedComposer.getAttribute("aria-describedby"))?.trim().split(/\s+/) ?? [];
+    check(rejectedDescriptionIds).toHaveLength(2);
+    await check(buyer.page.locator(`[id="${rejectedDescriptionIds[0]}"]`)).toHaveText("Phone numbers, email addresses and identity numbers are blocked.");
+    await check(buyer.page.locator(`[id="${rejectedDescriptionIds[1]}"]`)).toHaveText("Message could not be sent. Check the conversation and avoid sharing contact or identity numbers.");
+    await check(rejectedComposer).toHaveAccessibleDescription(/Phone numbers, email addresses and identity numbers are blocked\..*Message could not be sent\. Check the conversation and avoid sharing contact or identity numbers\./);
     await check(rejectedComposer).toHaveValue(blockedContactDraft);
     await check(rejectedComposer).toHaveAccessibleName("Message");
     check(runLocalSql(databaseUrl, `

@@ -560,6 +560,18 @@ before and after a rejected submit, so the journey now asserts the textarea
 count, value and accessible name directly instead of re-resolving the label
 after the error.
 
+A sold listing locks its conversations at the server, not only in the UI. The
+listing trigger closes every open conversation when the seller marks the item
+sold; the buyer then sees the closed notice and a disabled composer, and posting
+to the messages API answers 400 `MESSAGE_FAILED` with the message count
+unchanged. A buyer cannot restart contact either: posting the sold listing to
+the conversations API answers 400 `CONVERSATION_FAILED`. PROVEN at `b28bf89`
+([47896912391](https://github.com/Mushahid-Ahmed/Amazon-Clone-8x/actions/runs/47896912391)):
+quality, database and marketplace-local all passed, staging-security stayed
+skipped. The journey disables both the textarea and the Send button, counts the
+conversation's rows before and after the rejected send, and confirms the sold
+listing rejects a fresh conversation request.
+
 Staging-backed database, auth, upload, RLS and rate-limit proof, Upstash 429,
 SMS/email delivery, Turnstile verification, hosted Supabase staging, Vercel
 deployment and custom-domain behavior remain BLOCKED: no staging project,
