@@ -124,22 +124,22 @@ test("local browser journey publishes, discovers, messages, reports, moderates, 
     return expect(actual);
   };
 
-  const createPersona = async (role: "seller" | "buyer" | "admin" | "outsider"): Promise<Persona> => {
+  const createPersona = async (role: "seller" | "buyer" | "admin" | "outsider" | "unverified"): Promise<Persona> => {
     const email = `e2e-journey-${role}-${randomUUID()}@example.test`;
     const password = `${randomUUID()}Aa1!`;
-    const phoneSuffix = {
+    const phoneSuffixes: Partial<Record<typeof role, string>> = {
       seller: "0000001",
       buyer: "0000002",
       admin: "0000003",
       outsider: "0000004",
-    }[role];
-    const phone = `+92300${phoneSuffix}`;
+    };
+    const phoneSuffix = phoneSuffixes[role];
+    const phone = phoneSuffix ? `+92300${phoneSuffix}` : undefined;
     const { data, error } = await service.auth.admin.createUser({
       email,
       password,
       email_confirm: true,
-      phone,
-      phone_confirm: true,
+      ...(phone ? { phone, phone_confirm: true } : {}),
       user_metadata: { display_name: `Journey ${role}` },
     });
     if (error || !data.user) throw new Error(`Could not create the local ${role} journey account.`);
@@ -148,7 +148,7 @@ test("local browser journey publishes, discovers, messages, reports, moderates, 
     const { error: profileError } = await service.from("profiles")
       .update({
         display_name: `Journey ${role}`,
-        phone_verified_at: new Date().toISOString(),
+        ...(phone ? { phone_verified_at: new Date().toISOString() } : {}),
       })
       .eq("id", data.user.id);
     if (profileError) {
@@ -294,6 +294,7 @@ test("local browser journey publishes, discovers, messages, reports, moderates, 
     const buyer = await createPersona("buyer");
     const admin = await createPersona("admin");
     const outsider = await createPersona("outsider");
+    const unverified = await createPersona("unverified");
 
     const motorolaImage = await createFixtureImage(tempDirectory, "motorola", "#2f5e83", "#ed9b40");
     const samsungImage = await createFixtureImage(tempDirectory, "samsung", "#476c54", "#d95763");
@@ -601,6 +602,23 @@ test("local browser journey publishes, discovers, messages, reports, moderates, 
     await buyer.page.getByRole("button", { name: "Copy link" }).click();
     await check(buyer.page.getByText("Link copied to your clipboard.", { exact: true })).toBeVisible();
     check(await buyer.page.evaluate(() => navigator.clipboard.readText())).toBe(shareUrl);
+
+    const unverifiedListingResponse = await unverified.page.goto(`/listing/${motorolaListing.id}`);
+    check(unverifiedListingResponse?.status()).toBe(200);
+    await unverified.page.getByRole("button", { name: "Message seller" }).click();
+    await check(unverified.page.getByRole("alert").filter({ hasText: "Verify your phone before contacting sellers." }))
+      .toHaveText("Verify your phone before contacting sellers.");
+    await check(unverified.page).toHaveURL(new RegExp(`/listing/${motorolaListing.id}$`));
+    const unverifiedContact = await unverified.page.request.post("/api/conversations", {
+      data: { listing_id: motorolaListing.id },
+    });
+    check(unverifiedContact.status()).toBe(403);
+    const unverifiedContactBody = await unverifiedContact.json() as { error?: { code?: string; message?: string } };
+    check(unverifiedContactBody.error?.code).toBe("PHONE_NOT_VERIFIED");
+    check(unverifiedContactBody.error?.message).toBe("Verify your phone before contacting sellers.");
+    check(runLocalSql(databaseUrl, `
+      select count(*) from public.conversations where listing_id = ${sqlLiteral(motorolaListing.id)};
+    `)).toBe("0");
 
     await buyer.page.getByRole("button", { name: "Message seller" }).click();
     await check(buyer.page).toHaveURL(/\/messages\/[0-9a-f-]{36}$/i);
