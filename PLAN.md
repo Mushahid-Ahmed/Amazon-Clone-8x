@@ -468,6 +468,20 @@ quality, database and marketplace-local all passed, staging-security stayed
 skipped. The journey now asserts the buyer's inbox shows "You:" before the
 reply, then "Seller:" for the buyer and "You:" for the seller after it.
 
+Conversations now keep the listing in view. The conversation page resolves its
+listing through the same public active-listing query the rest of the app uses
+and renders a compact card under the heading: the first stored photo, the
+formatted price, condition and location, and a View listing link. A listing
+that has left `active` (sold, removed, expired) yields no card, so the page
+never links to a 404, and the composer's existing closed note explains the
+stop. PROVEN at `acaaaeb` ([47873813966](https://github.com/Mushahid-Ahmed/Amazon-Clone-8x/actions/runs/47873813966)):
+quality, database and marketplace-local all passed, staging-security stayed
+skipped. The journey matches the price, the photo's alt text and the link href
+on both the buyer's and the seller's conversation page, then after the seller
+marks the Motorola listing sold, the buyer's conversation shows the closed note,
+no View listing link and no price, and Postgres reports the conversation's
+status as `closed`.
+
 Staging-backed database, auth, upload, RLS and rate-limit proof, Upstash 429,
 SMS/email delivery, Turnstile verification, hosted Supabase staging, Vercel
 deployment and custom-domain behavior remain BLOCKED: no staging project,
