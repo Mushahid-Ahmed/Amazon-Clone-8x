@@ -531,6 +531,25 @@ test("local browser journey publishes, discovers, messages, reports, moderates, 
     await check(moreFromSeller.locator("article").filter({ hasText: oneplusTitle })).toHaveCount(1);
     await check(moreFromSeller.locator("article").filter({ hasText: motorolaTitle })).toHaveCount(0);
 
+    const shareUrl = `${localAppUrl}/listing/${motorolaListing.id}`;
+    const whatsappShare = buyer.page.getByRole("link", { name: "Share on WhatsApp" });
+    await check(whatsappShare).toBeVisible();
+    const whatsappHref = await whatsappShare.getAttribute("href");
+    check(whatsappHref).toMatch(/^https:\/\/wa\.me\/\?text=/);
+    check(new URL(whatsappHref ?? "").searchParams.get("text"))
+      .toBe(`${motorolaTitle} · PKR 315,000 · Karachi · ${shareUrl}`);
+    check(await buyer.page.locator('link[rel="canonical"]').getAttribute("href")).toBe(shareUrl);
+    check(await buyer.page.locator('meta[property="og:title"]').getAttribute("content")).toBe(motorolaTitle);
+    const ogImage = await buyer.page.locator('meta[property="og:image"]').getAttribute("content");
+    check(ogImage?.startsWith(`${localSupabaseUrl}/storage/v1/object/public/listing-images/`)).toBe(true);
+    const ogImageResponse = await buyer.page.request.get(ogImage ?? "");
+    check(ogImageResponse.status()).toBe(200);
+    check(ogImageResponse.headers()["content-type"] ?? "").toMatch(/^image\//);
+    await buyer.page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+    await buyer.page.getByRole("button", { name: "Copy link" }).click();
+    await check(buyer.page.getByText("Link copied to your clipboard.", { exact: true })).toBeVisible();
+    check(await buyer.page.evaluate(() => navigator.clipboard.readText())).toBe(shareUrl);
+
     await buyer.page.getByRole("button", { name: "Message seller" }).click();
     await check(buyer.page).toHaveURL(/\/messages\/[0-9a-f-]{36}$/i);
     const conversationPath = new URL(buyer.page.url()).pathname.split("/");

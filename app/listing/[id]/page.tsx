@@ -6,16 +6,41 @@ import { formatPkr, getListingImageUrl } from "../../../lib/marketplace";
 import { getActiveListing, getListingContactState, getOtherActiveListings } from "../../../lib/marketplace-server";
 import ContactSellerButton from "../../../components/marketplace/ContactSellerButton";
 import ListingCard from "../../../components/marketplace/ListingCard";
+import ListingShareLinks from "../../../components/marketplace/ListingShareLinks";
 import ReportListingButton from "../../../components/marketplace/ReportListingButton";
 
 type Props = { params: Promise<{ id: string }> };
 
+function listingUrl(id: string): string {
+  const base = process.env.NEXT_PUBLIC_SITE_URL;
+  return base ? new URL(`/listing/${id}`, base).toString() : `/listing/${id}`;
+}
+
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { id } = await params;
   const listing = await getActiveListing(id);
-  return listing
-    ? { title: listing.title, description: `${listing.condition} ${listing.brand} ${listing.model} listed in ${listing.city}, Pakistan.` }
-    : { title: "Listing not found" };
+  if (!listing) return { title: "Listing not found" };
+  const description = `${listing.condition} ${listing.brand} ${listing.model} listed in ${listing.city}, Pakistan.`;
+  const image = getListingImageUrl(listing.images[0]);
+  const url = listingUrl(id);
+  return {
+    title: listing.title,
+    description,
+    alternates: { canonical: url },
+    openGraph: {
+      title: listing.title,
+      description,
+      url,
+      type: "website",
+      images: [{ url: image, alt: `${listing.title} on TechDrop` }],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: listing.title,
+      description,
+      images: [image],
+    },
+  };
 }
 
 export default async function ListingPage({ params }: Props) {
@@ -26,6 +51,9 @@ export default async function ListingPage({ params }: Props) {
     getListingContactState(id),
   ]);
   if (!listing) notFound();
+
+  const shareUrl = listingUrl(id);
+  const shareText = `${listing.title} · ${formatPkr(listing.price_pkr)} · ${listing.city} · ${shareUrl}`;
 
   return (
     <article className="mx-auto max-w-6xl px-6 py-10">
@@ -73,6 +101,7 @@ export default async function ListingPage({ params }: Props) {
           ) : (
             <ContactSellerButton listingId={listing.id} />
           )}
+          <ListingShareLinks url={shareUrl} text={shareText} />
           <div className="mt-6 border-t border-border pt-5">
             <ReportListingButton listingId={listing.id} />
           </div>
