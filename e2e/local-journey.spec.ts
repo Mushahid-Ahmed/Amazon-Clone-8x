@@ -587,15 +587,27 @@ test("local browser journey publishes, discovers, messages, reports, moderates, 
     await buyer.page.getByRole("button", { name: "Send message" }).click();
     await check(buyer.page.getByRole("alert").filter({ hasText: "Message could not be sent." }))
       .toHaveText("Message could not be sent. Check the conversation and avoid sharing contact or identity numbers.");
-    if (await blockedMessageBox.count() === 0) {
-      console.info(`BLOCKED_CONTACT_DIAGNOSTICS=${JSON.stringify({
-        url: buyer.page.url(),
-        alerts: await buyer.page.getByRole("alert").allInnerTexts(),
-        body: (await buyer.page.locator("body").innerText()).slice(0, 1500),
-        errors: buyer.errors.slice(-8),
-      })}`);
-    }
-    await check(blockedMessageBox).toHaveValue(blockedContactDraft);
+    console.info(`BLOCKED_CONTACT_STATE=${JSON.stringify({
+      labelMatches: await blockedMessageBox.count(),
+      ...await buyer.page.evaluate(() => ({
+        url: location.href,
+        textareas: Array.from(document.querySelectorAll("textarea")).map((textarea) => ({
+          value: textarea.value,
+          disabled: textarea.disabled,
+          labels: Array.from(textarea.labels ?? []).map((label) => label.textContent?.trim().slice(0, 40) ?? ""),
+          accessibleParents: textarea.closest("[inert],[aria-hidden='true']")?.tagName ?? null,
+        })),
+        labelControls: Array.from(document.querySelectorAll("label")).map((label) => ({
+          text: label.textContent?.trim().slice(0, 40) ?? "",
+          control: label.control?.tagName ?? null,
+        })),
+        activeElement: document.activeElement?.tagName ?? null,
+      })),
+    })}`);
+    const rejectedComposer = buyer.page.locator("textarea");
+    await check(rejectedComposer).toHaveCount(1);
+    await check(rejectedComposer).toHaveValue(blockedContactDraft);
+    await check(rejectedComposer).toHaveAccessibleName("Message");
     check(runLocalSql(databaseUrl, `
       select count(*) from public.messages where conversation_id = ${sqlLiteral(conversationId)};
     `)).toBe("1");
