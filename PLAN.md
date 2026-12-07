@@ -387,6 +387,29 @@ reply before the revisit, and a miss records the database rows and the buyer's
 own API view alongside the page text. The step passed unchanged on the next
 run; its pass criteria were not relaxed and no retry was added.
 
+Buyers can now keep a search without waiting for it to return zero results.
+`SaveSearchButton` posts the query and filters to `POST /api/search/alerts`,
+`GET /api/search/alerts` lists the caller's saved searches, `DELETE
+/api/search/alerts/:id` removes one, and `/searches` renders each row with its
+recomputed filter summary and a link back to the same search, plus an inline
+delete confirmation. The table's policy is owner-only, so the journey proves an
+outsider's list is empty and an outsider's delete of the buyer's row returns 404
+with the row still present. The client says notifications are not active yet
+because no email provider is configured.
+
+The first attempt (`bfec1fb`, [47820232400](https://github.com/Mushahid-Ahmed/Amazon-Clone-8x/actions/runs/47820232400))
+failed deterministically, not from flake: the button was nested in the
+zero-results branch, while the journey saves the `brand=Motorola` search that
+returned 1 active listing, so the click waited out the whole test. `d7c008c`
+moves the control into the search header for any query or filter set and leaves
+no assertion, timeout, skip or retry changed. PROVEN at `d7c008c`
+([47825491089](https://github.com/Mushahid-Ahmed/Amazon-Clone-8x/actions/runs/47825491089)):
+quality, database and marketplace-local all passed. The journey saves the
+filtered search, matches the stored id to the `saved_searches` row, confirms the
+outsider denials above, opens `/searches`, follows the row's link back to
+`/search?brand=Motorola` with its 1 active listing, then deletes with the inline
+confirm and finds the empty-state heading with a zero row count.
+
 Staging-backed database, auth, upload, RLS and rate-limit proof, Upstash 429,
 SMS/email delivery, Turnstile verification, hosted Supabase staging, Vercel
 deployment and custom-domain behavior remain BLOCKED: no staging project,
