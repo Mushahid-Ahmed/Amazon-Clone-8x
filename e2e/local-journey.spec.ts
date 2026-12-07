@@ -76,7 +76,7 @@ async function createFixtureImage(directory: string, name: string, background: s
 }
 
 if (isLocalTarget) {
-test("local browser journey publishes, discovers, messages, reports and moderates a listing", async ({ browser }) => {
+test("local browser journey publishes, discovers, messages, reports, moderates, edits and withdraws a listing", async ({ browser }) => {
   const requiredVariables = [
     "NEXT_PUBLIC_SUPABASE_URL",
     "NEXT_PUBLIC_SUPABASE_ANON_KEY",
@@ -562,6 +562,114 @@ test("local browser journey publishes, discovers, messages, reports and moderate
     check(buyerAdminResponse?.status()).toBe(404);
     await check(buyer.page.getByRole("heading", { name: "Trust and safety" })).toHaveCount(0);
     await check(buyer.page.getByRole("button", { name: "Approve listing" })).toHaveCount(0);
+
+    const buyerEditAttempt = await buyer.page.request.patch(`/api/listings/${samsungResult.listing.id}`, {
+      data: { price_pkr: 1 },
+    });
+    check(buyerEditAttempt.status()).toBe(404);
+    const outsiderRemoveAttempt = await outsider.page.request.delete(`/api/listings/${samsungResult.listing.id}`);
+    check(outsiderRemoveAttempt.status()).toBe(404);
+    check(runLocalSql(databaseUrl, `
+      select status, price_pkr, city from public.listings
+      where id = ${sqlLiteral(samsungResult.listing.id)};
+    `)).toBe("active\t28000\tKarachi");
+
+    await seller.page.goto("/seller/listings");
+    const samsungOwnCard = seller.page.locator("article").filter({ hasText: samsungTitle });
+    await check(samsungOwnCard).toHaveCount(1);
+    await check(samsungOwnCard).toContainText("Status: active");
+    await samsungOwnCard.getByRole("link", { name: "Edit" }).click();
+    await check(seller.page).toHaveURL(new RegExp(`/sell/${samsungResult.listing.id}$`));
+    await seller.page.getByLabel("Price (PKR)").fill("24000");
+    await seller.page.getByLabel("City", { exact: true }).selectOption("Lahore");
+    await seller.page.getByRole("button", { name: "Save changes" }).click();
+    await check(seller.page).toHaveURL(/\/seller\/listings\?updated=1$/);
+    await check(seller.page.getByText("Your listing was updated successfully.", { exact: true })).toBeVisible();
+    await check(seller.page.locator("article").filter({ hasText: samsungTitle }))
+      .toContainText("Status: pending review");
+    check(runLocalSql(databaseUrl, `
+      select price_pkr, city, status, title, seller_notes from public.listings
+      where id = ${sqlLiteral(samsungResult.listing.id)};
+    `)).toBe(`24000\tLahore\tpending_review\t${samsungTitle}\t${samsungNotes}`);
+
+    await buyer.page.goto("/search?q=Samsung%20Galaxy%20S8");
+    await check(buyer.page.locator("article").filter({ hasText: samsungTitle })).toHaveCount(0);
+    await check(buyer.page.getByRole("heading", { name: "No active listings match these filters" })).toBeVisible();
+    const editedListingVisit = await outsider.page.goto(`/listing/${samsungResult.listing.id}`);
+    check(editedListingVisit?.status()).toBe(404);
+
+    await admin.page.reload();
+    const resubmittedSamsung = admin.page.locator("article").filter({ hasText: samsungTitle });
+    await check(resubmittedSamsung).toHaveCount(1);
+    await resubmittedSamsung.getByRole("button", { name: "Approve listing" })
+      .locator("..")
+      .getByLabel("Audit reason")
+      .fill(`Local UI re-approval ${randomUUID()}`);
+    await resubmittedSamsung.getByRole("button", { name: "Approve listing" }).click();
+    await check(resubmittedSamsung).toHaveCount(0);
+    check(runLocalSql(databaseUrl, `
+      select count(*) from public.moderation_actions
+      where actor_id = ${sqlLiteral(admin.id)}
+        and target_type = 'listing'
+        and target_id = ${sqlLiteral(samsungResult.listing.id)}
+        and action = 'approve_listing';
+    `)).toBe("2");
+
+    const filterForm = buyer.page.locator("form").filter({ has: buyer.page.getByLabel("Max PKR") });
+    await buyer.page.goto("/search");
+    await check(buyer.page.getByText("2 active listings", { exact: true })).toBeVisible();
+    await filterForm.getByLabel("Brand", { exact: true }).selectOption("Motorola");
+    await filterForm.getByRole("button", { name: "Search" }).click();
+    await check(buyer.page).toHaveURL(/[?&]brand=Motorola(&|$)/);
+    await check(buyer.page.getByText("1 active listing", { exact: true })).toBeVisible();
+    await check(buyer.page.locator("article").filter({ hasText: motorolaTitle })).toBeVisible();
+    await check(buyer.page.locator("article").filter({ hasText: samsungTitle })).toHaveCount(0);
+    await check(filterForm.getByLabel("Brand", { exact: true })).toHaveValue("Motorola");
+
+    await buyer.page.goto("/search");
+    await filterForm.getByLabel("Max PKR").fill("100000");
+    await filterForm.getByRole("button", { name: "Search" }).click();
+    await check(buyer.page).toHaveURL(/[?&]max_price=100000(&|$)/);
+    await check(buyer.page.getByText("1 active listing", { exact: true })).toBeVisible();
+    await check(buyer.page.locator("article").filter({ hasText: samsungTitle })).toBeVisible();
+    await check(buyer.page.locator("article").filter({ hasText: motorolaTitle })).toHaveCount(0);
+    await check(filterForm.getByLabel("Max PKR")).toHaveValue("100000");
+
+    await buyer.page.goto("/search?city=Lahore");
+    await check(filterForm.getByLabel("City", { exact: true })).toHaveValue("Lahore");
+    await check(buyer.page.locator("article").filter({ hasText: samsungTitle })).toBeVisible();
+    await check(buyer.page.locator("article").filter({ hasText: motorolaTitle })).toHaveCount(0);
+    await buyer.page.goto("/search?city=Karachi");
+    await check(buyer.page.locator("article").filter({ hasText: motorolaTitle })).toBeVisible();
+    await check(buyer.page.locator("article").filter({ hasText: samsungTitle })).toHaveCount(0);
+    await buyer.page.goto("/search?min_price=100000");
+    await check(buyer.page.locator("article").filter({ hasText: motorolaTitle })).toBeVisible();
+    await check(buyer.page.locator("article").filter({ hasText: samsungTitle })).toHaveCount(0);
+    await buyer.page.goto("/search?q=Samsung&city=Lahore");
+    await check(buyer.page.locator("article").filter({ hasText: samsungTitle })).toBeVisible();
+    await check(buyer.page.locator("article").filter({ hasText: motorolaTitle })).toHaveCount(0);
+
+    await seller.page.goto("/seller/listings");
+    const removableOwnCard = seller.page.locator("article").filter({ hasText: samsungTitle });
+    await check(removableOwnCard).toHaveCount(1);
+    await removableOwnCard.getByRole("button", { name: "Remove" }).click();
+    await check(removableOwnCard).toHaveCount(0);
+    check(runLocalSql(databaseUrl, `
+      select status from public.listings where id = ${sqlLiteral(samsungResult.listing.id)};
+    `)).toBe("removed");
+    const removedListingVisit = await outsider.page.goto(`/listing/${samsungResult.listing.id}`);
+    check(removedListingVisit?.status()).toBe(404);
+    await outsider.page.goto("/search?q=Samsung%20Galaxy%20S8");
+    await check(outsider.page.locator("article").filter({ hasText: samsungTitle })).toHaveCount(0);
+    await outsider.page.goto("/search");
+    await check(outsider.page.getByText("1 active listing", { exact: true })).toBeVisible();
+    await check(outsider.page.locator("article").filter({ hasText: motorolaTitle })).toBeVisible();
+    await seller.page.reload();
+    const removedOwnCard = seller.page.locator("article").filter({ hasText: samsungTitle });
+    await check(removedOwnCard).toHaveCount(1);
+    await check(removedOwnCard).toContainText("Status: removed");
+    await check(removedOwnCard.getByRole("button", { name: "Remove" })).toHaveCount(0);
+    await check(removedOwnCard.getByRole("link", { name: "Edit" })).toHaveCount(0);
   } finally {
     const listingRows = userIds.length ? await listOwnListings(userIds[0]) : [];
     const listingIds = [...new Set([...fixtureListingIds, ...listingRows.map(({ id }) => id)])];
