@@ -88,6 +88,19 @@ export function formatPkr(amount: number): string {
   return `PKR ${new Intl.NumberFormat("en-PK", { maximumFractionDigits: 0 }).format(amount)}`;
 }
 
+export function formatListingAge(createdAt: string, now = Date.now()): string {
+  const days = Math.max(0, Math.floor((now - new Date(createdAt).getTime()) / 86_400_000));
+  if (days === 0) return "today";
+  if (days === 1) return "yesterday";
+  if (days < 30) return `${days} days ago`;
+  if (days < 365) {
+    const months = Math.floor(days / 30);
+    return `${months} ${months === 1 ? "month" : "months"} ago`;
+  }
+  const years = Math.floor(days / 365);
+  return `${years} ${years === 1 ? "year" : "years"} ago`;
+}
+
 export function getListingImageUrl(path: string): string {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   if (!url) return "";

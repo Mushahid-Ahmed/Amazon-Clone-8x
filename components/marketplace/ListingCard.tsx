@@ -1,7 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import type { ListingSummary } from "../../lib/marketplace";
-import { formatPkr, getListingImageUrl } from "../../lib/marketplace";
+import { formatListingAge, formatPkr, getListingImageUrl } from "../../lib/marketplace";
 
 export default function ListingCard({ listing }: { listing: ListingSummary }) {
   const image = listing.images[0] ? getListingImageUrl(listing.images[0]) : "";
@@ -21,6 +21,7 @@ export default function ListingCard({ listing }: { listing: ListingSummary }) {
           <p className="text-sm text-text-secondary">
             {listing.condition} · {listing.city}{listing.area ? `, ${listing.area}` : ""}
           </p>
+          <p className="text-xs text-text-muted">Listed {formatListingAge(listing.created_at)}</p>
         </div>
       </Link>
     </article>

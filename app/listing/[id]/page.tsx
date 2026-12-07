@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { formatPkr, getListingImageUrl } from "../../../lib/marketplace";
+import { formatListingAge, formatPkr, getListingImageUrl } from "../../../lib/marketplace";
 import { getActiveListing, getListingContactState, getOtherActiveListings } from "../../../lib/marketplace-server";
 import ContactSellerButton from "../../../components/marketplace/ContactSellerButton";
 import ListingCard from "../../../components/marketplace/ListingCard";
@@ -73,6 +73,7 @@ export default async function ListingPage({ params }: Props) {
           <dl className="mt-8 divide-y divide-border rounded-2xl border border-border">
             <Detail label="Condition" value={listing.condition} />
             <Detail label="Location" value={`${listing.area}, ${listing.city}`} />
+            <Detail label="Listed" value={formatListingAge(listing.created_at)} />
             {listing.variant && <Detail label="Variant" value={listing.variant} />}
             {listing.category === "Phones" && <Detail label="PTA status" value={listing.pta_status} />}
           </dl>

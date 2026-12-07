@@ -502,7 +502,15 @@ test("local browser journey publishes, discovers, messages, reports, moderates, 
     await publicPage.goto("/search?q=Motorola%20Edge%202022");
     await check(publicPage.locator("article").filter({ hasText: motorolaTitle })).toBeVisible();
     await publicPage.goto("/search?q=OnePlus%20Nord%203");
-    await check(publicPage.locator("article").filter({ hasText: oneplusTitle })).toBeVisible();
+    const freshOneplusCard = publicPage.locator("article").filter({ hasText: oneplusTitle });
+    await check(freshOneplusCard).toBeVisible();
+    await check(freshOneplusCard.getByText("Listed today", { exact: true })).toBeVisible();
+    runLocalSql(databaseUrl, `
+      update public.listings set created_at = now() - interval '3 days'
+      where id = ${sqlLiteral(oneplusResult.listing.id)};
+    `);
+    await publicPage.reload();
+    await check(publicPage.locator("article").filter({ hasText: oneplusTitle }).getByText("Listed 3 days ago", { exact: true })).toBeVisible();
     await publicContext.close();
 
     const sitemapResponse = await outsider.page.request.get(`${localAppUrl}/sitemap.xml`);
@@ -529,6 +537,8 @@ test("local browser journey publishes, discovers, messages, reports, moderates, 
     await check(buyer.page.getByRole("heading", { name: motorolaTitle })).toBeVisible();
     await check(buyer.page.getByText("PKR 315,000")).toBeVisible();
     await check(buyer.page.getByText("Phase 7 QA fixture, Karachi", { exact: true })).toBeVisible();
+    await check(buyer.page.locator("dt").filter({ hasText: "Listed" })).toBeVisible();
+    await check(buyer.page.getByText("today", { exact: true })).toBeVisible();
     const listingImage = buyer.page.locator(`img[alt="${motorolaTitle}, photo 1"]`);
     await check(listingImage).toBeVisible();
     const imageWidth = await listingImage.evaluate(async (image) => {
