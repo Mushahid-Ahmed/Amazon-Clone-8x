@@ -490,8 +490,19 @@ test("local browser journey publishes, discovers, messages, reports and moderate
     await seller.page.getByRole("button", { name: "Send message" }).click();
     await check(seller.page.getByText(sellerReply, { exact: true })).toBeVisible();
 
-    await buyer.page.goto(`/messages/${conversationId}`);
-    await check(buyer.page.getByText(sellerReply, { exact: true })).toBeVisible();
+    const buyerRevisitResponse = await buyer.page.goto(`/messages/${conversationId}`);
+    const buyerReply = buyer.page.getByText(sellerReply, { exact: true });
+    if (buyerRevisitResponse?.status() !== 200 || await buyerReply.count() === 0) {
+      console.info(`BUYER_REVISIT_DIAGNOSTICS=${JSON.stringify({
+        status: buyerRevisitResponse?.status() ?? null,
+        url: buyer.page.url(),
+        messageRows: await buyer.page.locator('ol[aria-label="Conversation messages"] li').count(),
+        body: (await buyer.page.locator("body").innerText()).slice(0, 600),
+        errors: buyer.errors.slice(-5),
+      })}`);
+    }
+    check(buyerRevisitResponse?.status()).toBe(200);
+    await check(buyerReply).toBeVisible();
     const outsiderResponse = await outsider.page.goto(`/messages/${conversationId}`);
     check(outsiderResponse?.status()).toBe(404);
     await check(outsider.page.getByText(buyerMessage, { exact: true })).toHaveCount(0);
