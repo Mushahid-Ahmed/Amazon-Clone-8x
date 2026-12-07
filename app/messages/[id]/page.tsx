@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
+import ConversationRefresh from "../../../components/marketplace/ConversationRefresh";
 import MessageComposer from "../../../components/marketplace/MessageComposer";
 import { formatPkr, getListingImageUrl } from "../../../lib/marketplace";
 import { getActiveListing } from "../../../lib/marketplace-server";
@@ -73,6 +74,7 @@ export default async function ConversationPage({ params }: Props) {
       </ol>
       {messages.length === 0 && <p className="mt-6 text-sm text-text-secondary">Start the conversation with a question about this listing.</p>}
       <MessageComposer conversationId={id} disabled={conversation.status !== "open"} />
+      <ConversationRefresh />
     </section>
   );
 }

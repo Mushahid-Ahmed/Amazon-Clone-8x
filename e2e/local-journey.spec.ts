@@ -612,6 +612,10 @@ test("local browser journey publishes, discovers, messages, reports, moderates, 
       where conversation_id = ${sqlLiteral(conversationId)};
     `)).toBe("2\t1");
 
+    await buyer.page.bringToFront();
+    await buyer.page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await check(buyer.page.getByText(sellerReply, { exact: true })).toBeVisible();
+
     await buyer.page.goto("/messages");
     await check(buyer.page.getByText(`Seller: ${sellerReply}`, { exact: true })).toBeVisible();
     await seller.page.goto("/messages");
