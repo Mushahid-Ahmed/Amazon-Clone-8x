@@ -562,6 +562,7 @@ test("local browser journey publishes, discovers, messages, reports, moderates, 
     await buyer.page.goto("/messages");
     const buyerConversation = buyer.page.getByRole("link", { name: new RegExp(motorolaTitle) });
     await check(buyerConversation).toBeVisible();
+    await check(buyer.page.getByText(`You: ${buyerMessage}`, { exact: true })).toBeVisible();
     await buyerConversation.click();
     await check(buyer.page.getByText(buyerMessage, { exact: true })).toBeVisible();
 
@@ -592,6 +593,11 @@ test("local browser journey publishes, discovers, messages, reports, moderates, 
       from public.messages
       where conversation_id = ${sqlLiteral(conversationId)};
     `)).toBe("2\t1");
+
+    await buyer.page.goto("/messages");
+    await check(buyer.page.getByText(`Seller: ${sellerReply}`, { exact: true })).toBeVisible();
+    await seller.page.goto("/messages");
+    await check(seller.page.getByText(`You: ${sellerReply}`, { exact: true })).toBeVisible();
 
     const buyerRevisitResponse = await buyer.page.goto(`/messages/${conversationId}`);
     const buyerReply = buyer.page.getByText(sellerReply, { exact: true });
