@@ -511,6 +511,17 @@ sitemap after the seller marks Motorola sold and after Samsung is removed,
 confirming each listing drops out and the static search URL remains, which also
 proves the route is not served from a build-time snapshot.
 
+The messages API carried the same truncation. `GET
+/api/conversations/:id/messages` ordered oldest-first and returned 100, so any
+client of that endpoint could not see the newest exchange of a long thread. It
+now orders newest-first, takes 100 and reverses before responding, keeping the
+chronological contract. PROVEN at `a6e28de`
+([47879804084](https://github.com/Mushahid-Ahmed/Amazon-Clone-8x/actions/runs/47879804084)):
+quality, database and marketplace-local all passed, staging-security stayed
+skipped. Against the same 103-row thread the journey fetches the endpoint as the
+buyer and matches exactly 100 rows whose last body is the seller's reply, with
+the oldest filler absent.
+
 Staging-backed database, auth, upload, RLS and rate-limit proof, Upstash 429,
 SMS/email delivery, Turnstile verification, hosted Supabase staging, Vercel
 deployment and custom-domain behavior remain BLOCKED: no staging project,
