@@ -163,6 +163,23 @@ jobs:
             echo "Both local marketplace specs must pass with zero failures and zero skips." >&2
             exit 1
           fi
+      - name: Publish local failure details
+        if: failure()
+        shell: bash
+        run: |
+          log="$RUNNER_TEMP/phase6-evidence/marketplace-local.log"
+          if [ ! -f "$log" ]; then
+            echo "No marketplace-local log was produced." >&2
+            exit 0
+          fi
+          {
+            echo "### marketplace-local failure tail"
+            echo '```'
+            tail -n 120 "$log"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          message=$(tail -n 40 "$log" | tr -d '\r' | sed 's/%/%25/g' | awk 'BEGIN{ORS=""}{print $0 "%0A"}')
+          echo "::error title=marketplace-local failure::${message:0:60000}"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
