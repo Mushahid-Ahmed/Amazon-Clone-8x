@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
+import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { formatListingAge, formatPkr, getListingImageUrl } from "../../../lib/marketplace";
 import { getActiveListing, getListingContactState, getOtherActiveListings } from "../../../lib/marketplace-server";
@@ -10,6 +11,14 @@ import ListingShareLinks from "../../../components/marketplace/ListingShareLinks
 import ReportListingButton from "../../../components/marketplace/ReportListingButton";
 
 type Props = { params: Promise<{ id: string }> };
+
+const CONDITION_URLS: Record<string, string> = {
+  New: "https://schema.org/NewCondition",
+  "Like new": "https://schema.org/UsedCondition",
+  Good: "https://schema.org/UsedCondition",
+  Fair: "https://schema.org/UsedCondition",
+  "For parts": "https://schema.org/DamagedCondition",
+};
 
 function listingUrl(id: string): string {
   const base = process.env.NEXT_PUBLIC_SITE_URL;
@@ -54,9 +63,32 @@ export default async function ListingPage({ params }: Props) {
 
   const shareUrl = listingUrl(id);
   const shareText = `${listing.title} · ${formatPkr(listing.price_pkr)} · ${listing.city} · ${shareUrl}`;
+  const nonce = (await headers()).get("x-nonce") ?? undefined;
+  const productJsonLd = {
+    "@context": "https://schema.org",
+    "@type": "Product",
+    name: listing.title,
+    image: listing.images.map(getListingImageUrl),
+    description: `${listing.condition} ${listing.brand} ${listing.model} listed in ${listing.area}, ${listing.city}.`,
+    brand: { "@type": "Brand", name: listing.brand },
+    offers: {
+      "@type": "Offer",
+      url: shareUrl,
+      priceCurrency: "PKR",
+      price: listing.price_pkr,
+      availability: "https://schema.org/InStock",
+      itemCondition: CONDITION_URLS[listing.condition] ?? "https://schema.org/UsedCondition",
+    },
+    datePosted: listing.created_at,
+  };
 
   return (
     <article className="mx-auto max-w-6xl px-6 py-10">
+      <script
+        type="application/ld+json"
+        nonce={nonce}
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(productJsonLd).replace(/</g, "\\u003c") }}
+      />
       <Link href="/search" className="text-sm font-medium text-accent-secondary hover:underline">← Browse listings</Link>
       <div className="mt-6 grid gap-10 lg:grid-cols-2">
         <div className="grid gap-3 sm:grid-cols-2">

@@ -524,6 +524,36 @@ test("local browser journey publishes, discovers, messages, reports, moderates, 
     const robotsText = await robotsResponse.text();
     check(robotsText).toContain(`Sitemap: ${localAppUrl}/sitemap.xml`);
     check(robotsText).toContain("Disallow: /messages");
+    check(robotsText).toContain("Disallow: /searches");
+
+    const listingHtml = await (await outsider.page.request.get(`${localAppUrl}/listing/${motorolaListing.id}`)).text();
+    const jsonLdMatch = listingHtml.match(/<script type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/);
+    check(jsonLdMatch).not.toBeNull();
+    const product = JSON.parse(jsonLdMatch![1]!) as {
+      "@context": string;
+      "@type": string;
+      name: string;
+      image: string[];
+      brand: { "@type": string; name: string };
+      offers: { url: string; priceCurrency: string; price: number; availability: string; itemCondition: string };
+      datePosted: string;
+    };
+    check(product["@context"]).toBe("https://schema.org");
+    check(product["@type"]).toBe("Product");
+    check(product.name).toBe(motorolaTitle);
+    check(product.brand.name).toBe("Motorola");
+    check(product.offers.url).toBe(`${localAppUrl}/listing/${motorolaListing.id}`);
+    check(product.offers.priceCurrency).toBe("PKR");
+    check(product.offers.price).toBe(315000);
+    check(product.offers.availability).toBe("https://schema.org/InStock");
+    check(product.offers.itemCondition).toBe("https://schema.org/UsedCondition");
+    check(product.image).toHaveLength(1);
+    check(product.image[0]!.startsWith(`${localSupabaseUrl}/storage/v1/object/public/listing-images/`)).toBe(true);
+    const motorolaCreatedEpoch = runLocalSql(databaseUrl, `
+      select floor(extract(epoch from created_at))::bigint
+      from public.listings where id = ${sqlLiteral(motorolaListing.id)};
+    `);
+    check(Math.floor(Date.parse(product.datePosted) / 1000)).toBe(Number(motorolaCreatedEpoch));
 
     await buyer.page.goto("/search?q=Motorola%20Edge%202022");
     const motorolaCard = buyer.page.locator("article").filter({ hasText: motorolaTitle });
