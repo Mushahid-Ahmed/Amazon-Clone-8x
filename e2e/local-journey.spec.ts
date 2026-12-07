@@ -124,11 +124,12 @@ test("local browser journey publishes, discovers, messages, reports, moderates, 
     return expect(actual);
   };
 
-  const createPersona = async (role: "seller" | "buyer" | "admin" | "outsider" | "unverified"): Promise<Persona> => {
+  const createPersona = async (role: "seller" | "seller2" | "buyer" | "admin" | "outsider" | "unverified"): Promise<Persona> => {
     const email = `e2e-journey-${role}-${randomUUID()}@example.test`;
     const password = `${randomUUID()}Aa1!`;
     const phoneSuffixes: Partial<Record<typeof role, string>> = {
       seller: "0000001",
+      seller2: "0000005",
       buyer: "0000002",
       admin: "0000003",
       outsider: "0000004",
@@ -291,6 +292,7 @@ test("local browser journey publishes, discovers, messages, reports, moderates, 
 
   try {
     const seller = await createPersona("seller");
+    const seller2 = await createPersona("seller2");
     const buyer = await createPersona("buyer");
     const admin = await createPersona("admin");
     const outsider = await createPersona("outsider");
@@ -494,6 +496,135 @@ test("local browser journey publishes, discovers, messages, reports, moderates, 
     `);
     check(activeStatus).toBe("3");
 
+    const seller2Image = await createFixtureImage(tempDirectory, "pixel", "#33475b", "#dfb45f");
+    const seller2Notes = `Phase 7 suspension fixture ${randomUUID()}`;
+    const seller2Title = "Google Pixel 7 128 GB";
+    const seller2Bytes = await readFile(seller2Image);
+    const seller2Sign = await seller2.page.request.post("/api/uploads/sign", {
+      data: { content_type: "image/jpeg", size: seller2Bytes.byteLength },
+    });
+    check(seller2Sign.status()).toBe(200);
+    const seller2Signed = await seller2Sign.json() as { path: string; upload_url: string };
+    storageObjects.push({ bucket: "listing-uploads", path: seller2Signed.path });
+    const seller2Transfer = await fetch(seller2Signed.upload_url, {
+      method: "PUT",
+      headers: { "Content-Type": "image/jpeg", "x-upsert": "false" },
+      body: seller2Bytes,
+    });
+    check(seller2Transfer.ok).toBe(true);
+    const seller2Finalize = await seller2.page.request.post("/api/uploads/finalize", {
+      data: { path: seller2Signed.path },
+    });
+    check(seller2Finalize.status()).toBe(200);
+    const seller2Finalized = await seller2Finalize.json() as { path: string };
+    storageObjects.push({ bucket: "listing-images", path: seller2Finalized.path });
+    const seller2Create = await seller2.page.request.post("/api/listings", {
+      data: {
+        brand: "Google",
+        model: "Pixel 7",
+        category: "Phones",
+        subcategory: "Smartphone",
+        variant: "128 GB",
+        condition: "Good",
+        price_pkr: 95000,
+        city: "Islamabad",
+        area: "Phase 7 QA fixture",
+        pta_status: "Unknown",
+        imei_last_four: "",
+        seller_notes: seller2Notes,
+        images: [seller2Finalized.path],
+      },
+    });
+    check(seller2Create.status()).toBe(201);
+    const seller2Listing = await seller2Create.json() as { listing: { id: string; title: string } };
+    fixtureListingIds.push(seller2Listing.listing.id);
+    check(seller2Listing.listing.title).toBe(seller2Title);
+    const approveSeller2 = await admin.page.request.post("/api/admin/actions", {
+      data: {
+        action: "approve_listing",
+        target_id: seller2Listing.listing.id,
+        reason: `Local suspension fixture approval ${randomUUID()}`,
+      },
+    });
+    check(approveSeller2.status()).toBe(200);
+    check(runLocalSql(databaseUrl, `
+      select status from public.listings where id = ${sqlLiteral(seller2Listing.listing.id)};
+    `)).toBe("active");
+    const seller2Contact = await buyer.page.request.post("/api/conversations", {
+      data: { listing_id: seller2Listing.listing.id },
+    });
+    check(seller2Contact.status()).toBe(201);
+    const seller2ConversationId = (await seller2Contact.json() as { conversation_id: string }).conversation_id;
+    conversationIds.push(seller2ConversationId);
+
+    const suspendSeller2 = await admin.page.request.post("/api/admin/actions", {
+      data: { action: "suspend_seller", target_id: seller2.id, reason: `Local suspension ${randomUUID()}` },
+    });
+    check(suspendSeller2.status()).toBe(200);
+    check(runLocalSql(databaseUrl, `
+      select s.status, l.status, c.status
+      from public.seller_profiles s
+      join public.listings l on l.seller_id = s.user_id
+      join public.conversations c on c.seller_id = s.user_id
+      where s.user_id = ${sqlLiteral(seller2.id)}
+        and l.id = ${sqlLiteral(seller2Listing.listing.id)}
+        and c.id = ${sqlLiteral(seller2ConversationId)};
+    `)).toBe("suspended\tremoved\tclosed");
+    const suspendedListingVisit = await outsider.page.goto(`/listing/${seller2Listing.listing.id}`);
+    check(suspendedListingVisit?.status()).toBe(404);
+    await outsider.page.goto("/search?q=Google%20Pixel%207");
+    await check(outsider.page.locator("article").filter({ hasText: seller2Title })).toHaveCount(0);
+    const suspendedThread = await buyer.page.goto(`/messages/${seller2ConversationId}`);
+    check(suspendedThread?.status()).toBe(200);
+    await check(buyer.page.getByText("This conversation is closed because the listing is no longer active.", { exact: true })).toBeVisible();
+    await check(buyer.page.locator("textarea")).toBeDisabled();
+    await seller2.page.goto("/seller/listings");
+    await check(seller2.page.getByRole("alert").filter({ hasText: "This account cannot publish or manage listing images." }))
+      .toHaveText("This account cannot publish or manage listing images.");
+    const suspendedUpload = await seller2.page.request.post("/api/uploads/sign", {
+      data: { content_type: "image/jpeg", size: seller2Bytes.byteLength },
+    });
+    check(suspendedUpload.status()).toBe(403);
+    const suspendedUploadBody = await suspendedUpload.json() as { error?: { code?: string; message?: string } };
+    check(suspendedUploadBody.error?.code).toBe("ACCOUNT_SUSPENDED");
+    check(suspendedUploadBody.error?.message).toBe("This account cannot publish or manage listing images.");
+    const suspendedPublish = await seller2.page.request.post("/api/listings", {
+      data: {
+        brand: "Google",
+        model: "Pixel 7 Pro",
+        category: "Phones",
+        subcategory: "Smartphone",
+        variant: "256 GB",
+        condition: "Good",
+        price_pkr: 130000,
+        city: "Islamabad",
+        area: "Phase 7 QA fixture",
+        pta_status: "Unknown",
+        imei_last_four: "",
+        seller_notes: seller2Notes,
+        images: [seller2Finalized.path],
+      },
+    });
+    check(suspendedPublish.status()).toBe(403);
+    const suspendedPublishBody = await suspendedPublish.json() as { error?: { code?: string; message?: string } };
+    check(suspendedPublishBody.error?.code).toBe("ACCOUNT_SUSPENDED");
+    check(suspendedPublishBody.error?.message).toBe("This account cannot publish or manage listing images.");
+    check(runLocalSql(databaseUrl, `
+      select count(*) from public.listings where seller_id = ${sqlLiteral(seller2.id)};
+    `)).toBe("1");
+
+    const restoreSeller2 = await admin.page.request.post("/api/admin/actions", {
+      data: { action: "restore_seller", target_id: seller2.id, reason: `Local restore ${randomUUID()}` },
+    });
+    check(restoreSeller2.status()).toBe(200);
+    check(runLocalSql(databaseUrl, `
+      select status from public.seller_profiles where user_id = ${sqlLiteral(seller2.id)};
+    `)).toBe("pending");
+    const restoredUpload = await seller2.page.request.post("/api/uploads/sign", {
+      data: { content_type: "image/jpeg", size: seller2Bytes.byteLength },
+    });
+    check(restoredUpload.status()).toBe(200);
+
     const publicContext = await browser.newContext();
     contexts.push(publicContext);
     const publicPage = await publicContext.newPage();
@@ -520,6 +651,7 @@ test("local browser journey publishes, discovers, messages, reports, moderates, 
     for (const listingId of [motorolaListing.id, samsungResult.listing.id, oneplusResult.listing.id]) {
       check(sitemapXml).toContain(`<loc>${localAppUrl}/listing/${listingId}</loc>`);
     }
+    check(sitemapXml).not.toContain(`/listing/${seller2Listing.listing.id}`);
     const robotsResponse = await outsider.page.request.get(`${localAppUrl}/robots.txt`);
     check(robotsResponse.status()).toBe(200);
     const robotsText = await robotsResponse.text();

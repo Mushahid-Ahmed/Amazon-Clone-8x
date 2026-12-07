@@ -21,5 +21,14 @@ export async function requireVerifiedPhoneUser() {
   if (!profile || profile.account_status !== "active") {
     throw new ApiError(403, "ACCOUNT_SUSPENDED", "This account cannot publish or manage listing images.");
   }
+  const { data: sellerProfile, error: sellerProfileError } = await supabase
+    .from("seller_profiles")
+    .select("status")
+    .eq("user_id", user.id)
+    .maybeSingle();
+  if (sellerProfileError) throw new ApiError(502, "SELLER_STATUS_UNAVAILABLE", "Could not verify seller access.");
+  if (sellerProfile?.status === "suspended") {
+    throw new ApiError(403, "ACCOUNT_SUSPENDED", "This account cannot publish or manage listing images.");
+  }
   return { supabase, user };
 }
