@@ -647,6 +647,18 @@ the buyer reads the thread again. PROVEN at `42d3f37`
 quality, database and marketplace-local all passed, staging-security stayed
 skipped.
 
+The moderation endpoint refuses every non-administrator. The journey has the
+seller try to approve its own active listing, the buyer try to ban the seller,
+and the outsider try to resolve the buyer's open report; each
+`POST /api/admin/actions` returns 403 `FORBIDDEN` with "Administrator access is
+required." Postgres then shows zero moderation rows authored by those three
+accounts, the report still `open`, and the seller profile plus the listing
+still `active`. The buyer's `/admin` page is a 404 with no approval button.
+PROVEN at `548424e`
+([47919848282](https://github.com/Mushahid-Ahmed/Amazon-Clone-8x/actions/runs/47919848282)):
+quality, database and marketplace-local all passed, staging-security stayed
+skipped.
+
 Staging-backed database, auth, upload, RLS and rate-limit proof, Upstash 429,
 SMS/email delivery, Turnstile verification, hosted Supabase staging, Vercel
 deployment and custom-domain behavior remain BLOCKED: no staging project,
