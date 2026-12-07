@@ -448,6 +448,26 @@ lives under the public listing-images path and that fetching it returns a 200
 image, then grants clipboard access, clicks Copy link, sees the success note and
 reads the canonical URL back from the clipboard.
 
+The inbox now shows each conversation's latest message. `/messages` labels the
+preview with "You:", "Seller:" or "Buyer:" depending on whether the sender is
+the viewer, and falls back to "No messages yet" when a conversation is empty.
+The first attempt (`d1dda2e`, [47870041992](https://github.com/Mushahid-Ahmed/Amazon-Clone-8x/actions/runs/47870041992))
+embedded `messages(...)` in the conversations select with a per-reference
+`.order(created_at, { referencedTable })` and `.limit(1, { referencedTable })`.
+The inbox rendered the conversation link but none of the preview text, so the
+journey's `getByText("You: …", { exact: true })` at
+`e2e/local-journey.spec.ts:565` found nothing. The conversation page's
+top-level messages select worked at the same SHA and the sender is recorded by
+the RPC, so the rows existed; why the embedded limit returned none is not
+proven. `d72c0d5` replaces the embed with a second explicit query over the
+listed conversation ids, ordered newest first and reduced to the first row per
+conversation, the same query shape the conversation page already proves. No
+assertion, timeout, skip or retry changed. PROVEN at `d72c0d5`
+([47871935030](https://github.com/Mushahid-Ahmed/Amazon-Clone-8x/actions/runs/47871935030)):
+quality, database and marketplace-local all passed, staging-security stayed
+skipped. The journey now asserts the buyer's inbox shows "You:" before the
+reply, then "Seller:" for the buyer and "You:" for the seller after it.
+
 Staging-backed database, auth, upload, RLS and rate-limit proof, Upstash 429,
 SMS/email delivery, Turnstile verification, hosted Supabase staging, Vercel
 deployment and custom-domain behavior remain BLOCKED: no staging project,
