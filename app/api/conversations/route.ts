@@ -31,6 +31,11 @@ export const POST = withApi(async (request) => {
   if (!user.phone_confirmed_at) throw new ApiError(403, "PHONE_NOT_VERIFIED", "Verify your phone before contacting sellers.");
   await rateLimitUser(user.id, "conversation", 20, 60 * 60_000);
   const { data, error } = await supabase.rpc("open_listing_conversation", { p_listing_id: input.listing_id });
-  if (error) throw new ApiError(400, "CONVERSATION_FAILED", "Could not start a conversation. The listing may no longer be active.");
+  if (error) {
+    if (error.message.includes("cannot contact sellers")) {
+      throw new ApiError(403, "ACCOUNT_BLOCKED", "This account cannot contact sellers.");
+    }
+    throw new ApiError(400, "CONVERSATION_FAILED", "Could not start a conversation. The listing may no longer be active.");
+  }
   return ok({ conversation_id: data }, { status: 201 });
 });

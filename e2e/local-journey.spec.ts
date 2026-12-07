@@ -885,6 +885,71 @@ test("local browser journey publishes, discovers, messages, reports, moderates, 
       where id = ${sqlLiteral(samsungResult.listing.id)};
     `)).toBe("active\t28000\tKarachi");
 
+    const banAction = await admin.page.request.post("/api/admin/actions", {
+      data: { action: "ban_user", target_id: buyer.id, reason: `Local ban ${randomUUID()}` },
+    });
+    check(banAction.status()).toBe(200);
+    check(runLocalSql(databaseUrl, `
+      select p.account_status, c.status
+      from public.profiles p
+      join public.conversations c on c.buyer_id = p.id
+      where p.id = ${sqlLiteral(buyer.id)} and c.id = ${sqlLiteral(conversationId)};
+    `)).toBe("suspended\tclosed");
+
+    const bannedListingVisit = await buyer.page.goto(`/listing/${motorolaListing.id}`);
+    check(bannedListingVisit?.status()).toBe(200);
+    await buyer.page.getByRole("button", { name: "Message seller" }).click();
+    await check(buyer.page.getByRole("alert").filter({ hasText: "This account cannot contact sellers." }))
+      .toHaveText("This account cannot contact sellers.");
+    await check(buyer.page).toHaveURL(new RegExp(`/listing/${motorolaListing.id}$`));
+    const bannedContact = await buyer.page.request.post("/api/conversations", {
+      data: { listing_id: motorolaListing.id },
+    });
+    check(bannedContact.status()).toBe(403);
+    const bannedContactBody = await bannedContact.json() as { error?: { code?: string; message?: string } };
+    check(bannedContactBody.error?.code).toBe("ACCOUNT_BLOCKED");
+    check(bannedContactBody.error?.message).toBe("This account cannot contact sellers.");
+    const bannedSend = await buyer.page.request.post(`/api/conversations/${conversationId}/messages`, {
+      data: { body: "Ban check" },
+    });
+    check(bannedSend.status()).toBe(404);
+    check(runLocalSql(databaseUrl, `
+      select count(*) from public.messages
+      where conversation_id = ${sqlLiteral(conversationId)} and body = 'Ban check';
+    `)).toBe("0");
+    const bannedThread = await buyer.page.request.get(`/api/conversations/${conversationId}/messages`);
+    check(bannedThread.status()).toBe(404);
+    const bannedThreadBody = await bannedThread.json() as { error?: { code?: string } };
+    check(bannedThreadBody.error?.code).toBe("NOT_FOUND");
+    const bannedThreadPage = await buyer.page.goto(`/messages/${conversationId}`);
+    check(bannedThreadPage?.status()).toBe(404);
+    await check(buyer.page.getByText(buyerMessage, { exact: true })).toHaveCount(0);
+    await buyer.page.goto("/messages");
+    await check(buyer.page.getByRole("heading", { name: "No conversations yet" })).toBeVisible();
+
+    const unbanAction = await admin.page.request.post("/api/admin/actions", {
+      data: { action: "unban_user", target_id: buyer.id, reason: `Local unban ${randomUUID()}` },
+    });
+    check(unbanAction.status()).toBe(200);
+    check(runLocalSql(databaseUrl, `
+      select p.account_status, c.status
+      from public.profiles p
+      join public.conversations c on c.buyer_id = p.id
+      where p.id = ${sqlLiteral(buyer.id)} and c.id = ${sqlLiteral(conversationId)};
+    `)).toBe("active\tclosed");
+    await buyer.page.goto(`/listing/${motorolaListing.id}`);
+    const restoredContact = await buyer.page.request.post("/api/conversations", {
+      data: { listing_id: motorolaListing.id },
+    });
+    check(restoredContact.status()).toBe(201);
+    check((await restoredContact.json() as { conversation_id?: string }).conversation_id).toBe(conversationId);
+    check(runLocalSql(databaseUrl, `
+      select status from public.conversations where id = ${sqlLiteral(conversationId)};
+    `)).toBe("open");
+    const restoredThread = await buyer.page.goto(`/messages/${conversationId}`);
+    check(restoredThread?.status()).toBe(200);
+    await check(buyer.page.getByText(buyerMessage, { exact: true })).toBeVisible();
+
     await seller.page.goto("/seller/listings");
     const samsungOwnCard = seller.page.locator("article").filter({ hasText: samsungTitle });
     await check(samsungOwnCard).toHaveCount(1);
