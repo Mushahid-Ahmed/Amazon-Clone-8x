@@ -352,15 +352,40 @@ bytes and supersedes it. The journey proves an outsider's relist returns 404,
 the expired card offers exactly one Relist button, the copy lands in
 `pending_review` on a fresh path under the seller's folder with the
 manual-review flag set, both the copied and source photos download, and the
-pending copy is absent from public search.
+pending copy is absent from public search. That journey, relist block included,
+passed on the same tree at `efbb69b`
+([47814898978](https://github.com/Mushahid-Ahmed/Amazon-Clone-8x/actions/runs/47814898978))
+and again at `d361e7c` ([47817840377](https://github.com/Mushahid-Ahmed/Amazon-Clone-8x/actions/runs/47817840377)).
 
 The `b97ebde` run itself ([47813269046](https://github.com/Mushahid-Ahmed/Amazon-Clone-8x/actions/runs/47813269046))
 went red in the database job only: its step 5 exited after 58 seconds where the
 two preceding green runs took about two minutes, before `supabase db reset`
 could produce the invariants file, and `e850cde..b97ebde` changes no SQL,
-migration or invariant script. The step's artifact needs a token to download,
-so that run's evidence is unavailable; the reproof is recorded below once the
-same tree ran again.
+migration or invariant script. The next push of that tree
+([47814898978](https://github.com/Mushahid-Ahmed/Amazon-Clone-8x/actions/runs/47814898978))
+passed the database job again, so the earlier failure is treated as runner
+infrastructure, not a code defect; the artifact for the failed run needs a
+token to download and was not inspected.
+
+Listing pages now show the seller's other stock. `getOtherActiveListings`
+resolves the page's seller, keeps only `status = 'active'` rows and excludes
+the listing being viewed, and the page renders them inside a labelled "More
+from this seller" region of listing cards. The journey proves three active
+listings put exactly the other two under the heading, an edit that moves one
+listing to `pending_review` drops only that card while the active sibling
+stays, and a seller whose only other listings are expired or pending renders
+no region at all. PROVEN at `d361e7c` ([47817840377](https://github.com/Mushahid-Ahmed/Amazon-Clone-8x/actions/runs/47817840377))
+with quality, database and marketplace-local success.
+
+The journey also failed once at the buyer's revisit of the conversation
+([47815949636](https://github.com/Mushahid-Ahmed/Amazon-Clone-8x/actions/runs/47815949636)),
+the same step that failed once at `47788360717` before. The revisit returned
+200 but rendered only the buyer's own message while the seller's page had
+shown the reply. The send step now asserts the 201 response and that Postgres
+holds two messages for the conversation with exactly one carrying the seller's
+reply before the revisit, and a miss records the database rows and the buyer's
+own API view alongside the page text. The step passed unchanged on the next
+run; its pass criteria were not relaxed and no retry was added.
 
 Staging-backed database, auth, upload, RLS and rate-limit proof, Upstash 429,
 SMS/email delivery, Turnstile verification, hosted Supabase staging, Vercel
