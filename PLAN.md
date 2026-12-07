@@ -327,6 +327,41 @@ removes it from public search and leaves the seller's card read-only. The
 quality, database and marketplace-local jobs all passed on that run, including
 the zero-skip gate step, and staging-security stayed skipped.
 
+The following increment proved a real search defect rather than a flaky
+harness. The first run at `36c58d4` ([47807512313](https://github.com/Mushahid-Ahmed/Amazon-Clone-8x/actions/runs/47807512313))
+failed at `e2e/local-journey.spec.ts:505` because the OnePlus card never
+appeared for `q=OnePlus Nord 3`. Catalog alias generation strips the brand
+prefix from each model, so "OnePlus 3" also answers to the bare alias "3"; the
+parser matched that "3" inside "OnePlus Nord 3", resolved the model to
+"OnePlus 3", and the RPC's model filter excluded the genuine Nord 3 listing.
+`e850cde` drops a bare-number alias when it sits next to an unconsumed word,
+keeps "OnePlus 3" and "iPhone 13" working as whole phrases, and adds a
+regression test to `e2e/search-parser.spec.ts`. That SHA is fully green
+([47809618858](https://github.com/Mushahid-Ahmed/Amazon-Clone-8x/actions/runs/47809618858)):
+quality, database and marketplace-local all passed, including the zero-skip
+gate.
+
+Sellers can now relist an expired listing in one tap. `POST
+/api/listings/:id/relist` copies the seller's stored photos to fresh paths and
+re-registers their perceptual hashes, because the fingerprint trigger claims
+only unclaimed rows and would reject a repost that reused the old paths; the
+copied hashes match the original photos, so the insert is accepted and flagged
+`requires_manual_review`, which surfaces an admin warning rather than a block.
+`22abbd7` was the first attempt and violated that trigger; `b97ebde` copies the
+bytes and supersedes it. The journey proves an outsider's relist returns 404,
+the expired card offers exactly one Relist button, the copy lands in
+`pending_review` on a fresh path under the seller's folder with the
+manual-review flag set, both the copied and source photos download, and the
+pending copy is absent from public search.
+
+The `b97ebde` run itself ([47813269046](https://github.com/Mushahid-Ahmed/Amazon-Clone-8x/actions/runs/47813269046))
+went red in the database job only: its step 5 exited after 58 seconds where the
+two preceding green runs took about two minutes, before `supabase db reset`
+could produce the invariants file, and `e850cde..b97ebde` changes no SQL,
+migration or invariant script. The step's artifact needs a token to download,
+so that run's evidence is unavailable; the reproof is recorded below once the
+same tree ran again.
+
 Staging-backed database, auth, upload, RLS and rate-limit proof, Upstash 429,
 SMS/email delivery, Turnstile verification, hosted Supabase staging, Vercel
 deployment and custom-domain behavior remain BLOCKED: no staging project,
