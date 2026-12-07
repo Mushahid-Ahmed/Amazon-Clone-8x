@@ -618,6 +618,18 @@ skipped. The journey parses the JSON-LD block from the listing HTML, checks the
 Product fields and offer against the fixture and database row, compares
 `datePosted` to `created_at` to the second, and reads the new disallow line.
 
+Unverified accounts can no longer contact sellers. `POST /api/conversations`
+refuses a signed-in caller whose auth user has no `phone_confirmed_at` with 403
+`PHONE_NOT_VERIFIED` and "Verify your phone before contacting sellers.", before
+the rate limit or the conversation RPC runs, so no row is created. The journey
+adds a fifth persona created without a phone; it loads the listing, clicks
+Message seller, sees that exact refusal with the URL unchanged, gets the same
+403 and code from the API, and the database still holds zero conversations for
+the listing. PROVEN at `0988bae`
+([47915814129](https://github.com/Mushahid-Ahmed/Amazon-Clone-8x/actions/runs/47915814129)):
+quality, database and marketplace-local (local API proof, browser journey and
+zero-skip gate) all passed, staging-security stayed skipped.
+
 Staging-backed database, auth, upload, RLS and rate-limit proof, Upstash 429,
 SMS/email delivery, Turnstile verification, hosted Supabase staging, Vercel
 deployment and custom-domain behavior remain BLOCKED: no staging project,
