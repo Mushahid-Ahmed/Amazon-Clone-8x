@@ -434,6 +434,20 @@ asserts exactly one conversation row for that listing, opens it as the seller
 and finds the edit CTA, and opens it as the outsider to find the contact button
 and neither of the other two states.
 
+Listings can now travel outside the site with honest previews. The page composes
+a WhatsApp share link from the listing's own title, formatted price, city and
+canonical URL, and a Copy link button writes that URL with the Clipboard API and
+reports success or an address-bar fallback. `generateMetadata` adds an absolute
+canonical, Open Graph title, description, URL and the first stored photo, plus a
+Twitter card, so the link unfurls with a real image. PROVEN at `3759007`
+([47855284570](https://github.com/Mushahid-Ahmed/Amazon-Clone-8x/actions/runs/47855284570)):
+quality, database and marketplace-local all passed. The journey decodes the
+WhatsApp href and matches the exact composed text for the Motorola listing,
+matches the canonical link and `og:title` to the title, checks that `og:image`
+lives under the public listing-images path and that fetching it returns a 200
+image, then grants clipboard access, clicks Copy link, sees the success note and
+reads the canonical URL back from the clipboard.
+
 Staging-backed database, auth, upload, RLS and rate-limit proof, Upstash 429,
 SMS/email delivery, Turnstile verification, hosted Supabase staging, Vercel
 deployment and custom-domain behavior remain BLOCKED: no staging project,
