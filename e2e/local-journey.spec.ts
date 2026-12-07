@@ -600,6 +600,30 @@ test("local browser journey publishes, discovers, messages, reports, moderates, 
     await check(outsider.page.getByText(buyerMessage, { exact: true })).toHaveCount(0);
     await check(outsider.page.getByText(sellerReply, { exact: true })).toHaveCount(0);
 
+    const buyerListingRevisit = await buyer.page.goto(`/listing/${motorolaListing.id}`);
+    check(buyerListingRevisit?.status()).toBe(200);
+    const continueConversation = buyer.page.getByRole("link", { name: "Continue conversation" });
+    await check(continueConversation).toBeVisible();
+    await check(continueConversation).toHaveAttribute("href", `/messages/${conversationId}`);
+    await check(buyer.page.getByRole("button", { name: "Message seller" })).toHaveCount(0);
+    check(runLocalSql(databaseUrl, `
+      select count(*) from public.conversations
+      where listing_id = ${sqlLiteral(motorolaListing.id)};
+    `)).toBe("1");
+
+    const sellerOwnListing = await seller.page.goto(`/listing/${motorolaListing.id}`);
+    check(sellerOwnListing?.status()).toBe(200);
+    await check(seller.page.getByRole("heading", { name: "This is your listing" })).toBeVisible();
+    await check(seller.page.getByRole("link", { name: "Edit listing" }))
+      .toHaveAttribute("href", `/sell/${motorolaListing.id}`);
+    await check(seller.page.getByRole("button", { name: "Message seller" })).toHaveCount(0);
+
+    const outsiderListingView = await outsider.page.goto(`/listing/${motorolaListing.id}`);
+    check(outsiderListingView?.status()).toBe(200);
+    await check(outsider.page.getByRole("button", { name: "Message seller" })).toBeVisible();
+    await check(outsider.page.getByRole("heading", { name: "This is your listing" })).toHaveCount(0);
+    await check(outsider.page.getByRole("link", { name: "Continue conversation" })).toHaveCount(0);
+
     const { data: conversationRows, error: conversationError } = await service.from("conversations")
       .select("id")
       .eq("id", conversationId);

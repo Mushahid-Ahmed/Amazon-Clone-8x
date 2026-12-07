@@ -3,7 +3,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { formatPkr, getListingImageUrl } from "../../../lib/marketplace";
-import { getActiveListing, getOtherActiveListings } from "../../../lib/marketplace-server";
+import { getActiveListing, getListingContactState, getOtherActiveListings } from "../../../lib/marketplace-server";
 import ContactSellerButton from "../../../components/marketplace/ContactSellerButton";
 import ListingCard from "../../../components/marketplace/ListingCard";
 import ReportListingButton from "../../../components/marketplace/ReportListingButton";
@@ -20,9 +20,10 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function ListingPage({ params }: Props) {
   const { id } = await params;
-  const [listing, moreFromSeller] = await Promise.all([
+  const [listing, moreFromSeller, contactState] = await Promise.all([
     getActiveListing(id),
     getOtherActiveListings(id),
+    getListingContactState(id),
   ]);
   if (!listing) notFound();
 
@@ -50,7 +51,28 @@ export default async function ListingPage({ params }: Props) {
           <p className="mt-6 text-sm text-text-secondary">
             This listing was submitted by a seller on TechDrop. Verify the device and agree on a safe local transaction before payment.
           </p>
-          <ContactSellerButton listingId={listing.id} />
+          {contactState.kind === "seller" ? (
+            <div className="mt-6 rounded-2xl border border-border bg-surface p-5">
+              <h2 className="text-lg font-semibold text-text-primary">This is your listing</h2>
+              <p className="mt-1 text-sm text-text-secondary">
+                Buyers see a message button here. Update the price, photos or status from your seller tools.
+              </p>
+              <Link href={`/sell/${listing.id}`} className="mt-4 inline-flex rounded-full bg-accent px-6 py-3 font-semibold text-white">
+                Edit listing
+              </Link>
+            </div>
+          ) : contactState.kind === "returning-buyer" ? (
+            <div className="mt-6">
+              <Link href={`/messages/${contactState.conversationId}`} className="block w-full rounded-full bg-accent px-6 py-3 text-center font-semibold text-white">
+                Continue conversation
+              </Link>
+              <p className="mt-2 text-xs text-text-secondary">
+                You already have a conversation with this seller about this listing.
+              </p>
+            </div>
+          ) : (
+            <ContactSellerButton listingId={listing.id} />
+          )}
           <div className="mt-6 border-t border-border pt-5">
             <ReportListingButton listingId={listing.id} />
           </div>

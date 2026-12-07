@@ -1,4 +1,4 @@
-import { createSupabasePublicServerClient, hasSupabaseConfig } from "./supabase/server";
+import { createSupabasePublicServerClient, createSupabaseServerClient, hasSupabaseConfig } from "./supabase/server";
 import { getListingImageUrl, type ListingSummary } from "./marketplace";
 
 const publicListingFields =
@@ -55,6 +55,41 @@ export async function getOtherActiveListings(listingId: string, limit = 4): Prom
     .limit(limit);
   if (error) throw new Error(`Could not load the seller's other listings: ${error.message}`);
   return (data ?? []) as ListingSummary[];
+}
+
+export type ListingContactState =
+  | { kind: "signed-out" }
+  | { kind: "seller" }
+  | { kind: "new-buyer" }
+  | { kind: "returning-buyer"; conversationId: string };
+
+export async function getListingContactState(listingId: string): Promise<ListingContactState> {
+  if (!hasSupabaseConfig()) return { kind: "signed-out" };
+  const supabase = await createSupabaseServerClient();
+  const { data: { user }, error: authError } = await supabase.auth.getUser();
+  if (authError || !user) return { kind: "signed-out" };
+
+  const publicClient = createSupabasePublicServerClient();
+  const { data: listing, error: listingError } = await publicClient
+    .from("listings")
+    .select("seller_id")
+    .eq("id", listingId)
+    .eq("status", "active")
+    .maybeSingle();
+  if (listingError) throw new Error(`Could not load the listing seller: ${listingError.message}`);
+  if (!listing) return { kind: "signed-out" };
+  if (listing.seller_id === user.id) return { kind: "seller" };
+
+  const { data: conversation, error: conversationError } = await supabase
+    .from("conversations")
+    .select("id")
+    .eq("listing_id", listingId)
+    .eq("buyer_id", user.id)
+    .maybeSingle();
+  if (conversationError) throw new Error(`Could not load the listing conversation: ${conversationError.message}`);
+  return conversation
+    ? { kind: "returning-buyer", conversationId: conversation.id }
+    : { kind: "new-buyer" };
 }
 
 export { getListingImageUrl };
