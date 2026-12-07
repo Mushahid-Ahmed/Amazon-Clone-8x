@@ -410,7 +410,17 @@ outsider denials above, opens `/searches`, follows the row's link back to
 `/search?brand=Motorola` with its 1 active listing, then deletes with the inline
 confirm and finds the empty-state heading with a zero row count.
 
-The listing page now knows who is looking. `getListingContactState` resolves
+A second database-only failure had the same signature. The docs run at
+`d44d089` ([47833644552](https://github.com/Mushahid-Ahmed/Amazon-Clone-8x/actions/runs/47833644552))
+died in step 5 after 61 seconds, before the invariants file, while the run 13
+minutes earlier on the same code passed; the commit itself changes only
+PLAN.md. Re-running the identical tree at `a030c98`
+([47834276412](https://github.com/Mushahid-Ahmed/Amazon-Clone-8x/actions/runs/47834276412))
+passed quality, database and marketplace-local, so both database failures are
+treated as runner infrastructure rather than code defects. Their step artifacts
+need a token to download and were not inspected.
+
+Listing pages now know who is looking. `getListingContactState` resolves
 the viewer once on the server: the listing's seller sees "This is your listing"
 with an Edit link instead of a contact button, a signed-in buyer with an
 existing conversation for that listing sees "Continue conversation" pointing at
