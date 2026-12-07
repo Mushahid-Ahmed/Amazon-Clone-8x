@@ -552,17 +552,44 @@ test("local browser journey publishes, discovers, messages, reports, moderates, 
     await sellerConversation.click();
     await check(seller.page.getByText(buyerMessage, { exact: true })).toBeVisible();
     await seller.page.getByLabel("Message", { exact: true }).fill(sellerReply);
+    const sellerSend = seller.page.waitForResponse(
+      (response) => response.request().method() === "POST"
+        && response.url().endsWith(`/api/conversations/${conversationId}/messages`),
+    );
     await seller.page.getByRole("button", { name: "Send message" }).click();
+    const sellerSendResponse = await sellerSend;
+    if (sellerSendResponse.status() !== 201) {
+      console.info(`SELLER_SEND_DIAGNOSTICS=${JSON.stringify({
+        status: sellerSendResponse.status(),
+        body: (await sellerSendResponse.text()).slice(0, 400),
+      })}`);
+    }
+    check(sellerSendResponse.status()).toBe(201);
     await check(seller.page.getByText(sellerReply, { exact: true })).toBeVisible();
+    check(runLocalSql(databaseUrl, `
+      select count(*), count(*) filter (
+        where sender_id = ${sqlLiteral(seller.id)} and body = ${sqlLiteral(sellerReply)}
+      )
+      from public.messages
+      where conversation_id = ${sqlLiteral(conversationId)};
+    `)).toBe("2\t1");
 
     const buyerRevisitResponse = await buyer.page.goto(`/messages/${conversationId}`);
     const buyerReply = buyer.page.getByText(sellerReply, { exact: true });
     if (buyerRevisitResponse?.status() !== 200 || await buyerReply.count() === 0) {
+      const buyerMessageApi = await buyer.page.request.get(`/api/conversations/${conversationId}/messages`);
       console.info(`BUYER_REVISIT_DIAGNOSTICS=${JSON.stringify({
         status: buyerRevisitResponse?.status() ?? null,
         url: buyer.page.url(),
         messageRows: await buyer.page.locator('ol[aria-label="Conversation messages"] li').count(),
         body: (await buyer.page.locator("body").innerText()).slice(0, 600),
+        dbRows: runLocalSql(databaseUrl, `
+          select coalesce(string_agg(sender_id::text || ':' || body, ' ;; ' order by created_at), '')
+          from public.messages
+          where conversation_id = ${sqlLiteral(conversationId)};
+        `),
+        apiStatus: buyerMessageApi.status(),
+        apiBody: (await buyerMessageApi.text()).slice(0, 600),
         errors: buyer.errors.slice(-5),
       })}`);
     }
