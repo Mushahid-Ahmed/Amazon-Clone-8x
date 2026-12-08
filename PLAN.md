@@ -775,3 +775,23 @@ using the default email provider"), so hosted messages carry the link without
 SMTP provider lifts both. Staging-backed database, auth, upload, RLS and
 rate-limit proof, Upstash 429, and custom-domain behavior remain BLOCKED. No
 staging project or domain is configured. Launch readiness is not claimed.
+
+Publishing no longer fails for accounts without a seller name. The listings
+INSERT policy requires a `profiles.display_name` of 2–80 characters, and email
+sign-ups previously left it empty, so every insert was rejected and the API
+answered 400 `LISTING_CREATE_FAILED` (the UI screenshot still showed the older
+403 suspension text from a stale retry). The five existing accounts had no
+profile rows at all, so they were backfilled first; `POST /api/profile/name`
+and the `display_name` field on `/api/auth/session` now let the form capture a
+name, `POST /api/listings` answers 400 `SELLER_NAME_REQUIRED` before insert
+when the name is missing, and the `/sell` form prompts for "Your seller name"
+and saves it before uploading photos. The journey signs in a metadata-free
+account, sees the prompt, gets the 400, saves a name, and watches the prompt
+disappear after reload. The daily publish limit now counts listings created in
+the last 24 hours instead of every attempt, so failed validation no longer
+burns a seller's quota. Live proof on production at `e3fc387` published a
+listing as the real account (201, `/seller/listings?submitted=1`) and at
+`5fd92f3` walked the nameless sign-up through prompt → 400 → saved name → 201;
+probe listing, images and user were removed afterwards. A general profile page
+to change the name later does not exist yet; the prompt reappears only when the
+name is missing or cleared.
