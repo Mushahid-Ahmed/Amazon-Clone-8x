@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import { ApiError, ok, parseBody, rateLimit, rateLimitIp, withApi } from "../../../../../lib/server/http";
-import { createSupabaseServerClient, hasSupabaseConfig } from "../../../../../lib/supabase/server";
+import { createSupabaseServerClient, hasSupabaseConfig, isLocalTestTarget } from "../../../../../lib/supabase/server";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -25,7 +25,7 @@ export const POST = withApi(async (request) => {
   } catch {
     throw new ApiError(503, "AUTH_NOT_CONFIGURED", "Email sign-in is not configured.");
   }
-  if (process.env.NODE_ENV === "production" && siteUrl.protocol !== "https:") {
+  if (process.env.NODE_ENV === "production" && siteUrl.protocol !== "https:" && !isLocalTestTarget()) {
     throw new ApiError(503, "AUTH_NOT_CONFIGURED", "Email sign-in is not configured.");
   }
   const redirect = new URL("/auth/callback", siteUrl.origin);
