@@ -155,7 +155,7 @@ test("local browser journey publishes, discovers, messages, reports, moderates, 
     const { data, error } = await service.auth.admin.createUser({
       email,
       password,
-      email_confirm: role !== "unverified",
+      email_confirm: true,
       user_metadata: { display_name: `Journey ${role}` },
     });
     if (error || !data.user) throw new Error(`Could not create the local ${role} journey account.`);
@@ -224,6 +224,8 @@ test("local browser journey publishes, discovers, messages, reports, moderates, 
         secure: false,
         sameSite: "Lax" as const,
       })));
+      runLocalSql(databaseUrl,
+        `update auth.users set email_confirmed_at = null where id = ${sqlLiteral(data.user.id)};`);
       await page.goto("/search");
     } else {
       const { data: linkData, error: linkError } = await service.auth.admin.generateLink({

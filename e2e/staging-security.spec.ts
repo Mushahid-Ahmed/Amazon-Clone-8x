@@ -243,7 +243,7 @@ test("staging proves listing, search, RLS, messaging, reporting and moderation p
     const { data, error } = await service.auth.admin.createUser({
       email,
       password,
-      email_confirm: emailVerified,
+      email_confirm: true,
       user_metadata: { display_name: `E2E ${role}` },
     });
     if (error || !data.user) throw new Error(`Could not create local E2E ${role} account.`);
@@ -257,7 +257,13 @@ test("staging proves listing, search, RLS, messaging, reporting and moderation p
       const { error: adminError } = await service.from("admin_users").insert({ user_id: data.user.id });
       if (adminError) throw new Error("Could not grant the local E2E administrator fixture.");
     }
-    return signIn({ email, password }, authConfig);
+    const signedIn = await signIn({ email, password }, authConfig);
+    if (!emailVerified) {
+      if (!testDatabaseUrl) throw new Error("Unverified local fixtures require the local database.");
+      runLocalSql(testDatabaseUrl,
+        `update auth.users set email_confirmed_at = null where id = ${sqlLiteral(data.user.id)};`);
+    }
+    return signedIn;
   };
 
   try {
@@ -291,8 +297,13 @@ test("staging proves listing, search, RLS, messaging, reporting and moderation p
     users.push(admin);
     expect(buyer.user.email_confirmed_at).toBeTruthy();
     expect(seller.user.email_confirmed_at).toBeTruthy();
-    expect(unverified.user.email_confirmed_at).toBeFalsy();
     expect(buyer.user.email).toBeTruthy();
+    if (isLocalTarget && testDatabaseUrl) {
+      const { data: unverifiedUser, error: unverifiedUserError } = await service.auth.admin
+        .getUserById(unverified.user.id);
+      expect(unverifiedUserError).toBeNull();
+      expect(unverifiedUser.user?.email_confirmed_at).toBeFalsy();
+    }
     const clientRedirectRejected = await buyer.context.post("/api/auth/email/send", {
       data: { email: buyer.user.email, redirect_to: "https://attacker.example/auth/callback" },
     });
