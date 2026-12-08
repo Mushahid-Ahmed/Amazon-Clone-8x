@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { CATEGORY_SUBCATEGORIES, CONDITIONS, LISTING_CATEGORIES, PAKISTAN_CITIES, PTA_STATUSES } from "../../lib/marketplace";
 
@@ -11,6 +11,28 @@ export default function ListingForm() {
   const [category, setCategory] = useState<(typeof LISTING_CATEGORIES)[number]>("Phones");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [needsSellerName, setNeedsSellerName] = useState(false);
+  const [sellerName, setSellerName] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      try {
+        const response = await fetch("/api/auth/session");
+        if (!response.ok || !active) return;
+        const session = await response.json() as { signed_in?: boolean; display_name?: string | null };
+        if (!active || !session.signed_in) return;
+        const name = (session.display_name ?? "").trim();
+        if (name.length < 2 || name.length > 80) {
+          setNeedsSellerName(true);
+          setSellerName(name);
+        }
+      } catch {
+        // The submit path reports sign-in and profile problems directly.
+      }
+    })();
+    return () => { active = false; };
+  }, []);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -26,6 +48,23 @@ export default function ListingForm() {
         if (!["image/jpeg", "image/png", "image/webp"].includes(file.type) || file.size > 5 * 1024 * 1024) {
           throw new Error("Photos must be JPEG, PNG or WebP and no larger than 5 MB each.");
         }
+      }
+
+      if (needsSellerName) {
+        const trimmedName = sellerName.trim();
+        if (trimmedName.length < 2 || trimmedName.length > 80) {
+          throw new Error("Choose a seller name between 2 and 80 characters.");
+        }
+        const nameResponse = await fetch("/api/profile/name", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ display_name: trimmedName }),
+        });
+        const savedName = await nameResponse.json() as { display_name?: string; error?: { message?: string } };
+        if (!nameResponse.ok || !savedName.display_name) {
+          throw new Error(savedName.error?.message ?? "Could not save your seller name.");
+        }
+        setNeedsSellerName(false);
       }
 
       const uploaded: string[] = [];
@@ -137,6 +176,12 @@ export default function ListingForm() {
           </>
         )}
       </div>
+      {needsSellerName && (
+        <label className="block text-sm font-medium">Your seller name
+          <input name="seller_name" value={sellerName} onChange={(event) => setSellerName(event.target.value)} required minLength={2} maxLength={80} className={fieldClass} placeholder="Shown to buyers on your listings" />
+          <span className="mt-1 block text-xs font-normal text-text-secondary">Buyers see this name. Use your real name or the name you sell under.</span>
+        </label>
+      )}
       <label className="block text-sm font-medium">Your photos
         <input name="images" type="file" accept="image/jpeg,image/png,image/webp" multiple required className={`${fieldClass} file:mr-3 file:rounded-full file:border-0 file:bg-surface file:px-3 file:py-2`} />
         <span className="mt-1 block text-xs font-normal text-text-secondary">Upload 1–10 photos you took of this item. JPEG, PNG or WebP; up to 5 MB each. Images are re-encoded to WebP and metadata is stripped.</span>

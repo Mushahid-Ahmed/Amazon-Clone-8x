@@ -53,6 +53,18 @@ export const POST = withApi(async (request) => {
   }
 
   const { supabase, user } = await requireVerifiedUser();
+  const { data: sellerProfile, error: sellerProfileError } = await supabase
+    .from("profiles")
+    .select("display_name")
+    .eq("id", user.id)
+    .maybeSingle();
+  if (sellerProfileError) {
+    throw new ApiError(502, "SELLER_PROFILE_UNAVAILABLE", "Could not check your seller profile.");
+  }
+  const sellerName = sellerProfile?.display_name?.trim() ?? "";
+  if (sellerName.length < 2 || sellerName.length > 80) {
+    throw new ApiError(400, "SELLER_NAME_REQUIRED", "Choose a seller name between 2 and 80 characters before publishing.");
+  }
   await rateLimitUser(user.id, "listing-create", 5, 24 * 60 * 60_000);
   if (listing.images.some((path) => !path.startsWith(`${user.id}/`))) {
     throw new ApiError(400, "INVALID_IMAGE", "Listing photos must be uploaded to your own account folder.");
@@ -83,6 +95,7 @@ export const POST = withApi(async (request) => {
     .single();
 
   if (error) {
+    console.error("[listings] create failed:", error.code, error.message);
     const { error: cleanupError } = await supabase.storage.from("listing-images").remove(listing.images);
     if (cleanupError) console.error("[listings] image cleanup failed:", cleanupError.message);
     throw new ApiError(400, "LISTING_CREATE_FAILED", "The listing could not be saved. Check the listing details and try again.");

@@ -1442,12 +1442,12 @@ test("local browser journey publishes, discovers, messages, reports, moderates, 
     await check(removedOwnCard.getByRole("link", { name: "Edit" })).toHaveCount(0);
 
     // The emailed link must finish sign-in in whatever browser opens it, with no
-    // cookie from the browser that requested it.
+    // cookie from the browser that requested it. The account is created the way
+    // an email sign-up is: with no display name, which the publish policy needs.
     const linkEmail = `e2e-journey-link-${randomUUID()}@example.test`;
     const { data: linkUser, error: linkUserError } = await service.auth.admin.createUser({
       email: linkEmail,
       email_confirm: false,
-      user_metadata: { display_name: "Journey link" },
     });
     if (linkUserError || !linkUser.user) throw new Error("Could not create the local link-flow account.");
     userIds.push(linkUser.user.id);
@@ -1462,9 +1462,44 @@ test("local browser journey publishes, discovers, messages, reports, moderates, 
     check(new URL(linkPage.url()).origin).toBe(localAppUrl);
     const linkSession = await linkPage.request.get("/api/auth/session");
     check(linkSession.status()).toBe(200);
-    const linkSessionBody = await linkSession.json() as { signed_in?: boolean; email_verified?: boolean };
+    const linkSessionBody = await linkSession.json() as { signed_in?: boolean; email_verified?: boolean; display_name?: string | null };
     check(linkSessionBody.signed_in).toBe(true);
     check(linkSessionBody.email_verified).toBe(true);
+    check(linkSessionBody.display_name ?? "").toBe("");
+
+    await check(linkPage.getByLabel("Your seller name")).toBeVisible();
+    const unnamedPublish = await linkPage.request.post("/api/listings", {
+      data: {
+        brand: "Lenovo",
+        model: "ThinkPad T14",
+        category: "Laptops",
+        subcategory: "Laptop",
+        variant: "",
+        condition: "Good",
+        price_pkr: 150000,
+        city: "Karachi",
+        area: "Clifton Block 5",
+        pta_status: "Not applicable",
+        imei_last_four: "",
+        seller_notes: "",
+        images: [`${linkUser.user.id}/${randomUUID()}.webp`],
+      },
+    });
+    check(unnamedPublish.status()).toBe(400);
+    check((await unnamedPublish.json() as { error?: { code?: string } }).error?.code).toBe("SELLER_NAME_REQUIRED");
+
+    const linkSellerName = `Journey link ${randomUUID().slice(0, 8)}`;
+    const nameSave = await linkPage.request.post("/api/profile/name", { data: { display_name: linkSellerName } });
+    check(nameSave.status()).toBe(200);
+    check((await nameSave.json() as { display_name?: string }).display_name).toBe(linkSellerName);
+    const renamedSession = await (await linkPage.request.get("/api/auth/session")).json() as { display_name?: string | null };
+    check(renamedSession.display_name).toBe(linkSellerName);
+    const reloadedSession = linkPage.waitForResponse(
+      (response) => response.url().endsWith("/api/auth/session") && response.request().method() === "GET",
+    );
+    await linkPage.reload();
+    await reloadedSession;
+    await check(linkPage.getByLabel("Your seller name")).toHaveCount(0);
   } finally {
     const listingRows = userIds.length ? await listOwnListings(userIds[0]) : [];
     const listingIds = [...new Set([...fixtureListingIds, ...listingRows.map(({ id }) => id)])];
