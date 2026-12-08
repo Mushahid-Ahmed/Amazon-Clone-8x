@@ -719,8 +719,26 @@ Mailpit, asserts the session flips to `email_verified` and the profile row to
 quality, database and marketplace-local all passed, staging-security stayed
 skipped.
 
+Signing in never depends on one email action. The magic link and a six-digit
+code now travel in the same message: `/auth` posts to
+`/api/auth/email/send`, shows the neutral status, then posts the code to
+`/api/auth/email/verify`, which exchanges it through `verifyOtp` with type
+`email` and answers 400 `INVALID_CODE` for a wrong or expired code. The local
+template `supabase/templates/magic_link.html` renders both actions
+(`{{ .ConfirmationURL }}` and `{{ .Token }}`), wired through
+`[auth.email.template.magic_link]`; the hosted Supabase default template does
+not include the code line, so go-live must mirror this template in the
+dashboard. The journey proves an unverified account becomes verified through
+the code alone (Mailpit scrape, 200 from the verify route, `/sell` redirect,
+session `email_verified: true`, profile `verified`), and the security spec
+proves a wrong code fails closed with 400 `INVALID_CODE`. PROVEN at `af1ac22`
+([48078027127](https://github.com/Mushahid-Ahmed/Amazon-Clone-8x/actions/runs/48078027127)):
+quality, database and marketplace-local all passed, staging-security stayed
+skipped.
+
 Staging-backed database, auth, upload, RLS and rate-limit proof, Upstash 429,
-email delivery (no SMTP provider is configured), hosted Supabase staging,
+email delivery (no SMTP provider is configured; the hosted Supabase email
+template must be mirrored in the dashboard), hosted Supabase staging,
 Vercel deployment and custom-domain behavior remain BLOCKED: no staging
 project, provider credentials or domain are configured. Launch readiness is not
 claimed.
