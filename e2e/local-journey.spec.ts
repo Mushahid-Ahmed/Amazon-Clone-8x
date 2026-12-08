@@ -64,6 +64,31 @@ function sqlTextArray(values: string[]): string {
   return values.length ? `ARRAY[${values.map(sqlLiteral).join(",")}]::text[]` : "ARRAY[]::text[]";
 }
 
+async function waitForEmailActionLink(email: string): Promise<URL> {
+  let messageId = "";
+  await expect.poll(async () => {
+    const messagesResponse = await fetch(new URL("/api/v1/messages", localMailpitUrl));
+    if (!messagesResponse.ok) return "";
+    const result = await messagesResponse.json() as { messages?: Array<Record<string, unknown>> };
+    const message = result.messages?.find((item) => {
+      const recipients = (item.To ?? item.to) as Array<Record<string, unknown>> | undefined;
+      return recipients?.some((recipient) =>
+        String(recipient.Address ?? recipient.address ?? "").toLowerCase() === email.toLowerCase());
+    });
+    messageId = String(message?.ID ?? message?.id ?? "");
+    return messageId;
+  }, { timeout: 15_000, message: "The local Supabase email link should arrive in Mailpit." }).not.toBe("");
+
+  const messageResponse = await fetch(new URL(`/api/v1/message/${encodeURIComponent(messageId)}`, localMailpitUrl));
+  if (!messageResponse.ok) throw new Error("Could not open the local Supabase email message.");
+  const message = await messageResponse.json() as Record<string, unknown>;
+  const emailBody = `${String(message.Text ?? message.text ?? "")}\n${String(message.HTML ?? message.html ?? "")}`
+    .replace(/&amp;/g, "&");
+  const actionLinkText = emailBody.match(/https?:\/\/127\.0\.0\.1:54321\/auth\/v1\/verify\?[^\s"'<>]+/)?.[0];
+  if (!actionLinkText) throw new Error("The local Supabase email did not contain its verification link.");
+  return new URL(actionLinkText);
+}
+
 async function createFixtureImage(directory: string, name: string, background: string, shape: string): Promise<string> {
   const filePath = join(directory, `${name}.jpg`);
   const drawing = Buffer.from(
@@ -127,30 +152,17 @@ test("local browser journey publishes, discovers, messages, reports, moderates, 
   const createPersona = async (role: "seller" | "seller2" | "buyer" | "admin" | "outsider" | "unverified"): Promise<Persona> => {
     const email = `e2e-journey-${role}-${randomUUID()}@example.test`;
     const password = `${randomUUID()}Aa1!`;
-    const phoneSuffixes: Partial<Record<typeof role, string>> = {
-      seller: "0000001",
-      seller2: "0000005",
-      buyer: "0000002",
-      admin: "0000003",
-      outsider: "0000004",
-    };
-    const phoneSuffix = phoneSuffixes[role];
-    const phone = phoneSuffix ? `+92300${phoneSuffix}` : undefined;
     const { data, error } = await service.auth.admin.createUser({
       email,
       password,
-      email_confirm: true,
-      ...(phone ? { phone, phone_confirm: true } : {}),
+      email_confirm: role !== "unverified",
       user_metadata: { display_name: `Journey ${role}` },
     });
     if (error || !data.user) throw new Error(`Could not create the local ${role} journey account.`);
     userIds.push(data.user.id);
 
     const { error: profileError } = await service.from("profiles")
-      .update({
-        display_name: `Journey ${role}`,
-        ...(phone ? { phone_verified_at: new Date().toISOString() } : {}),
-      })
+      .update({ display_name: `Journey ${role}` })
       .eq("id", data.user.id);
     if (profileError) {
       throw new Error(`Could not prepare the local ${role} journey profile: ${profileError.message}`);
@@ -188,28 +200,7 @@ test("local browser journey publishes, discovers, messages, reports, moderates, 
         options: { emailRedirectTo: redirectTo, shouldCreateUser: false },
       });
       if (otpError) throw new Error(`Could not start the local ${role} email sign-in.`);
-      let messageId = "";
-      await expect.poll(async () => {
-        const messagesResponse = await fetch(new URL("/api/v1/messages", localMailpitUrl));
-        if (!messagesResponse.ok) return "";
-        const result = await messagesResponse.json() as { messages?: Array<Record<string, unknown>> };
-        const message = result.messages?.find((item) => {
-          const recipients = (item.To ?? item.to) as Array<Record<string, unknown>> | undefined;
-          return recipients?.some((recipient) =>
-            String(recipient.Address ?? recipient.address ?? "").toLowerCase() === email.toLowerCase());
-        });
-        messageId = String(message?.ID ?? message?.id ?? "");
-        return messageId;
-      }, { timeout: 15_000, message: "The local Supabase email link should arrive in Mailpit." }).not.toBe("");
-
-      const messageResponse = await fetch(new URL(`/api/v1/message/${encodeURIComponent(messageId)}`, localMailpitUrl));
-      if (!messageResponse.ok) throw new Error("Could not open the local Supabase email message.");
-      const message = await messageResponse.json() as Record<string, unknown>;
-      const emailBody = `${String(message.Text ?? message.text ?? "")}\n${String(message.HTML ?? message.html ?? "")}`
-        .replace(/&amp;/g, "&");
-      const actionLinkText = emailBody.match(/https?:\/\/127\.0\.0\.1:54321\/auth\/v1\/verify\?[^\s"'<>]+/)?.[0];
-      if (!actionLinkText) throw new Error("The local Supabase email did not contain its verification link.");
-      const actionLink = new URL(actionLinkText);
+      const actionLink = await waitForEmailActionLink(email);
       if (actionLink.origin !== localSupabaseUrl || actionLink.searchParams.get("redirect_to") !== redirectTo) {
         throw new Error("The local Supabase email link targeted an unexpected origin.");
       }
@@ -222,6 +213,18 @@ test("local browser journey publishes, discovers, messages, reports, moderates, 
         sameSite: "Lax" as const,
       })));
       await page.goto(actionLink.toString(), { waitUntil: "domcontentloaded" });
+    } else if (role === "unverified") {
+      const { error: passwordError } = await localAuth.auth.signInWithPassword({ email, password });
+      if (passwordError) throw new Error(`Could not sign in the local ${role} journey account.`);
+      await context.addCookies(authCookies.map(({ name, value }) => ({
+        name,
+        value,
+        url: localAppUrl,
+        httpOnly: true,
+        secure: false,
+        sameSite: "Lax" as const,
+      })));
+      await page.goto("/search");
     } else {
       const { data: linkData, error: linkError } = await service.auth.admin.generateLink({
         type: "magiclink",
@@ -261,9 +264,10 @@ test("local browser journey publishes, discovers, messages, reports, moderates, 
 
     const sessionResponse = await page.request.get("/api/auth/session");
     check(sessionResponse.status()).toBe(200);
-    const session = await sessionResponse.json() as { signed_in: boolean; is_admin: boolean };
+    const session = await sessionResponse.json() as { signed_in: boolean; is_admin: boolean; email_verified: boolean };
     check(session.signed_in).toBe(true);
     check(session.is_admin).toBe(role === "admin");
+    check(session.email_verified).toBe(role !== "unverified");
 
     const sessionCookies = (await context.cookies(localAppUrl)).filter(({ name }) => name.includes("auth-token"));
     check(sessionCookies.length).toBeGreaterThan(0);
@@ -658,7 +662,7 @@ test("local browser journey publishes, discovers, messages, reports, moderates, 
     check(robotsText).toContain(`Sitemap: ${localAppUrl}/sitemap.xml`);
     check(robotsText).toContain("Disallow: /messages");
     check(robotsText).toContain("Disallow: /searches");
-    check(robotsText).toContain("Disallow: /account");
+    check(robotsText).toContain("Disallow: /admin");
 
     const listingHtml = await (await outsider.page.request.get(`${localAppUrl}/listing/${motorolaListing.id}`)).text();
     const jsonLdMatch = listingHtml.match(/<script type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/);
@@ -739,45 +743,41 @@ test("local browser journey publishes, discovers, messages, reports, moderates, 
     const unverifiedListingResponse = await unverified.page.goto(`/listing/${motorolaListing.id}`);
     check(unverifiedListingResponse?.status()).toBe(200);
     await unverified.page.getByRole("button", { name: "Message seller" }).click();
-    await check(unverified.page.getByRole("alert").filter({ hasText: "Verify your phone before contacting sellers." }))
-      .toHaveText("Verify your phone before contacting sellers.");
+    await check(unverified.page.getByRole("alert").filter({ hasText: "Confirm your email address before contacting sellers." }))
+      .toHaveText("Confirm your email address before contacting sellers.");
     await check(unverified.page).toHaveURL(new RegExp(`/listing/${motorolaListing.id}$`));
     const unverifiedContact = await unverified.page.request.post("/api/conversations", {
       data: { listing_id: motorolaListing.id },
     });
     check(unverifiedContact.status()).toBe(403);
     const unverifiedContactBody = await unverifiedContact.json() as { error?: { code?: string; message?: string } };
-    check(unverifiedContactBody.error?.code).toBe("PHONE_NOT_VERIFIED");
-    check(unverifiedContactBody.error?.message).toBe("Verify your phone before contacting sellers.");
+    check(unverifiedContactBody.error?.code).toBe("EMAIL_NOT_VERIFIED");
+    check(unverifiedContactBody.error?.message).toBe("Confirm your email address before contacting sellers.");
     check(runLocalSql(databaseUrl, `
       select count(*) from public.conversations where listing_id = ${sqlLiteral(motorolaListing.id)};
     `)).toBe("0");
-    await check(unverified.page.getByRole("link", { name: "Verify your phone" })).toHaveAttribute("href", "/account");
-    const accountResponse = await unverified.page.goto("/account");
-    check(accountResponse?.status()).toBe(200);
-    await check(unverified.page.getByRole("heading", { name: "Account" })).toBeVisible();
-    await check(unverified.page.getByRole("heading", { name: "Phone verification" })).toBeVisible();
-    await unverified.page.getByLabel("Phone number").fill("+923000000006");
-    await unverified.page.getByRole("button", { name: "Send verification code" }).click();
-    await check(unverified.page.getByRole("status").filter({ hasText: "If this number can receive a verification code, one has been sent." }))
-      .toHaveText("If this number can receive a verification code, one has been sent.");
-    await unverified.page.getByLabel("Verification code").fill("123456");
-    const confirmResponsePromise = unverified.page.waitForResponse(
-      (response) => response.url().endsWith("/api/auth/phone/confirm") && response.request().method() === "POST",
-    );
-    await unverified.page.getByRole("button", { name: "Verify phone code" }).click();
-    const confirmResponse = await confirmResponsePromise;
-    const confirmBody = await confirmResponse.text();
-    check(confirmResponse.status(), `Phone confirmation replied ${confirmResponse.status()}: ${confirmBody}`).toBe(200);
-    await check(unverified.page.getByRole("status").filter({ hasText: "Your phone is verified." }))
-      .toHaveText("Your phone is verified. You can contact sellers and publish listings.");
+    await check(unverified.page.getByRole("link", { name: "Resend the confirmation link" })).toHaveAttribute("href", "/auth");
+    check(runLocalSql(databaseUrl, `
+      select case when email_verified_at is null then 'unverified' else 'verified' end
+      from public.profiles where id = ${sqlLiteral(unverified.id)};
+    `)).toBe("unverified");
+    const confirmationRequest = await unverified.page.request.post("/api/auth/email/send", {
+      data: { email: unverified.email },
+    });
+    check(confirmationRequest.status()).toBe(200);
+    const confirmationLink = await waitForEmailActionLink(unverified.email);
+    if (confirmationLink.origin !== localSupabaseUrl) {
+      throw new Error("The local Supabase confirmation link targeted an unexpected origin.");
+    }
+    await unverified.page.goto(confirmationLink.toString());
+    await check(unverified.page).toHaveURL(/\/sell$/);
     const verifiedSession = await unverified.page.request.get("/api/auth/session");
     check(verifiedSession.status()).toBe(200);
-    check((await verifiedSession.json() as { phone_verified?: boolean }).phone_verified).toBe(true);
+    check((await verifiedSession.json() as { email_verified?: boolean }).email_verified).toBe(true);
     check(runLocalSql(databaseUrl, `
-      select phone || '|' || case when phone_verified_at is null then 'unverified' else 'verified' end
+      select case when email_verified_at is null then 'unverified' else 'verified' end
       from public.profiles where id = ${sqlLiteral(unverified.id)};
-    `)).toBe("923000000006|verified");
+    `)).toBe("verified");
     await unverified.page.goto(`/listing/${samsungResult.listing.id}`);
     await unverified.page.getByRole("button", { name: "Message seller" }).click();
     await check(unverified.page).toHaveURL(/\/messages\/[0-9a-f-]{36}$/i);

@@ -14,7 +14,7 @@ export default function SellPage() {
       <header className="mb-8">
         <p className="text-sm font-semibold text-accent-secondary">Seller onboarding</p>
         <h1 className="mt-2 text-3xl font-bold tracking-tight text-text-primary">List a device</h1>
-        <p className="mt-2 text-text-secondary">Use accurate details and your own photos. Phone verification is required to submit a listing.</p>
+        <p className="mt-2 text-text-secondary">Use accurate details and your own photos. Confirm your email to submit a listing.</p>
       </header>
       {!configured ? (
         <div role="status" className="rounded-2xl border border-amber-300 bg-amber-50 p-5 text-sm text-amber-950">

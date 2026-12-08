@@ -28,7 +28,7 @@ export const POST = withApi(async (request) => {
   const supabase = await createSupabaseServerClient();
   const { data: { user }, error: authError } = await supabase.auth.getUser();
   if (authError || !user) throw new ApiError(401, "UNAUTHENTICATED", "Sign in to contact a seller.");
-  if (!user.phone_confirmed_at) throw new ApiError(403, "PHONE_NOT_VERIFIED", "Verify your phone before contacting sellers.");
+  if (!user.email_confirmed_at) throw new ApiError(403, "EMAIL_NOT_VERIFIED", "Confirm your email address before contacting sellers.");
   await rateLimitUser(user.id, "conversation", 20, 60 * 60_000);
   const { data, error } = await supabase.rpc("open_listing_conversation", { p_listing_id: input.listing_id });
   if (error) {

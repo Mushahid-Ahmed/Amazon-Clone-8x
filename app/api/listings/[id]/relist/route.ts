@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { ApiError, ok, rateLimitIp, rateLimitUser, withApi } from "../../../../../lib/server/http";
 import { createSupabaseAdminClient } from "../../../../../lib/supabase/admin";
-import { requireVerifiedPhoneUser } from "../../../../../lib/supabase/auth";
+import { requireVerifiedUser } from "../../../../../lib/supabase/auth";
 import { hasSupabaseConfig } from "../../../../../lib/supabase/server";
 
 export const runtime = "nodejs";
@@ -14,7 +14,7 @@ interface PhotoCopy {
 
 export const POST = withApi(async (request, context) => {
   if (!hasSupabaseConfig()) throw new ApiError(503, "MARKETPLACE_NOT_CONFIGURED", "Relisting is unavailable until Supabase is configured.");
-  const { supabase, user } = await requireVerifiedPhoneUser();
+  const { supabase, user } = await requireVerifiedUser();
   await rateLimitIp(request, "listing-relist", 20, 60 * 60_000);
   await rateLimitUser(user.id, "listing-relist", 5, 24 * 60 * 60_000);
   const { id } = await context.params;

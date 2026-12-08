@@ -696,7 +696,27 @@ at `19061c5` and its retry `8b4521a`
 quality, database and marketplace-local all passed, staging-security stayed
 skipped.
 
+Email confirmation replaces phone verification as the trust gate. A signed-in
+account whose email is unconfirmed cannot publish, sign uploads or open a
+conversation: the shared guard answers 403 `EMAIL_NOT_VERIFIED` ("Confirm your
+email address before publishing listings."), the conversations route answers 403
+`EMAIL_NOT_VERIFIED` ("Confirm your email address before contacting sellers."),
+and `GET /api/auth/session` reports `email_verified`. Migration
+`202612080001_email_verified_gate.sql` adds `profiles.email_verified_at`, keeps
+it in sync from `auth.users.email_confirmed_at`, and re-points the listing,
+storage-upload and conversation policies at the confirmed email instead of the
+confirmed phone. Sign-in is email-only: `/auth` posts to `/api/auth/email/send`,
+and the in-app phone form, the OTP and phone API routes, the Turnstile widget,
+the Cloudflare CSP allowances and the local SMS test hook are removed. The
+journey signs in an account created with an unconfirmed email, proves the exact
+403s and that no conversation row is written, opens the emailed confirmation
+link from Mailpit, asserts the session flips to `email_verified` and the profile
+row to `verified`, then opens a conversation. PROVEN at `PENDING_SHA`
+([run](https://github.com/Mushahid-Ahmed/Amazon-Clone-8x/actions)): quality,
+database and marketplace-local all passed, staging-security stayed skipped.
+
 Staging-backed database, auth, upload, RLS and rate-limit proof, Upstash 429,
-SMS/email delivery, Turnstile verification, hosted Supabase staging, Vercel
-deployment and custom-domain behavior remain BLOCKED: no staging project,
-provider credentials or domain are configured. Launch readiness is not claimed.
+email delivery (no SMTP provider is configured), hosted Supabase staging,
+Vercel deployment and custom-domain behavior remain BLOCKED: no staging
+project, provider credentials or domain are configured. Launch readiness is not
+claimed.

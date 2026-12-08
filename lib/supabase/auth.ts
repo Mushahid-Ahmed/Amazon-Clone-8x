@@ -5,12 +5,12 @@ export function isMissingSessionError(error: unknown): boolean {
   return error instanceof Error && error.name === "AuthSessionMissingError";
 }
 
-export async function requireVerifiedPhoneUser() {
+export async function requireVerifiedUser() {
   const supabase = await createSupabaseServerClient();
   const { data: { user }, error } = await supabase.auth.getUser();
   if (error || !user) throw new ApiError(401, "UNAUTHENTICATED", "Sign in to continue.");
-  if (!user.phone || !user.phone_confirmed_at) {
-    throw new ApiError(403, "PHONE_NOT_VERIFIED", "Verify your phone with a one-time code before publishing.");
+  if (!user.email_confirmed_at) {
+    throw new ApiError(403, "EMAIL_NOT_VERIFIED", "Confirm your email address before publishing listings.");
   }
   const { data: profile, error: profileError } = await supabase
     .from("profiles")

@@ -53,7 +53,6 @@ export default function SessionNav() {
           <Link href="/messages" className="text-text-secondary hover:text-text-primary">Messages</Link>
           <Link href="/searches" className="text-text-secondary hover:text-text-primary">Saved searches</Link>
           <Link href="/seller/listings" className="text-text-secondary hover:text-text-primary">My listings</Link>
-          <Link href="/account" className="text-text-secondary hover:text-text-primary">Account</Link>
           <button type="button" onClick={signOut} className="text-text-secondary hover:text-text-primary">Sign out</button>
         </>
       ) : <Link href="/auth" className="text-text-secondary hover:text-text-primary">Sign in</Link>}

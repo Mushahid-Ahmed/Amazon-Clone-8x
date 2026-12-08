@@ -18,21 +18,21 @@ test("browse search uses the truthful empty or configured state", async ({ page 
   await expect(page.getByText(/review|rating|best seller|in stock/i)).toHaveCount(0);
 });
 
-test("listing submission requires verified phone and real device photos", async ({ page }) => {
+test("listing submission requires a confirmed email and real device photos", async ({ page }) => {
   await page.goto("/sell");
   const setupNotice = page.getByText(/marketplace setup is incomplete/i);
   if (await setupNotice.isVisible()) return;
   await expect(page.getByLabel("Your photos")).toHaveAttribute("type", "file");
-  await expect(page.getByText(/phone verification is required/i)).toBeVisible();
+  await expect(page.getByText(/confirm your email to submit a listing/i)).toBeVisible();
 });
 
-test("authentication offers phone OTP and clearly limited email-link fallback", async ({ page }) => {
+test("authentication offers an email sign-in link and explains the trust gate", async ({ page }) => {
   await page.goto("/auth");
-  await expect(page.getByRole("tab", { name: "Phone OTP" })).toHaveAttribute("aria-selected", "true");
-  await expect(page.getByRole("button", { name: "Send verification code" })).toBeVisible();
-  await page.getByRole("tab", { name: "Email link" }).click();
-  await expect(page.getByText(/phone otp is required to publish listings/i)).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Sign in to TechDrop" })).toBeVisible();
+  await expect(page.getByText(/a confirmed email lets you publish listings and contact sellers/i)).toBeVisible();
+  await expect(page.getByLabel("Email address")).toHaveAttribute("type", "email");
   await expect(page.getByRole("button", { name: "Email me a sign-in link" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Continue browsing" })).toHaveAttribute("href", "/search");
 });
 
 test("marketplace API never seeds demo supply", async ({ request }) => {

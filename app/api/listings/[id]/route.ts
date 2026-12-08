@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { isSubcategoryForCategory, LISTING_CATEGORIES, CONDITIONS, PTA_STATUSES, PAKISTAN_CITIES } from "../../../../lib/marketplace";
 import { ApiError, ok, parseBody, rateLimitUser, withApi } from "../../../../lib/server/http";
-import { requireVerifiedPhoneUser } from "../../../../lib/supabase/auth";
+import { requireVerifiedUser } from "../../../../lib/supabase/auth";
 import { hasSupabaseConfig } from "../../../../lib/supabase/server";
 
 export const runtime = "nodejs";
@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
 
 export const GET = withApi(async (_request, context) => {
   if (!hasSupabaseConfig()) throw new ApiError(503, "MARKETPLACE_NOT_CONFIGURED", "Listing edits are unavailable until Supabase is configured.");
-  const { supabase, user } = await requireVerifiedPhoneUser();
+  const { supabase, user } = await requireVerifiedUser();
   await rateLimitUser(user.id, "listing-update", 30, 60 * 60_000);
   const { id } = await context.params;
   const { data, error } = await supabase
@@ -41,7 +41,7 @@ const updateSchema = z.object({
 
 export const PATCH = withApi(async (request, context) => {
   if (!hasSupabaseConfig()) throw new ApiError(503, "MARKETPLACE_NOT_CONFIGURED", "Listing edits are unavailable until Supabase is configured.");
-  const { supabase, user } = await requireVerifiedPhoneUser();
+  const { supabase, user } = await requireVerifiedUser();
   await rateLimitUser(user.id, "listing-update", 30, 60 * 60_000);
   const { id } = await context.params;
   const input = await parseBody(updateSchema, request);
@@ -95,7 +95,7 @@ export const PATCH = withApi(async (request, context) => {
 
 export const DELETE = withApi(async (_request, context) => {
   if (!hasSupabaseConfig()) throw new ApiError(503, "MARKETPLACE_NOT_CONFIGURED", "Listing removal is unavailable until Supabase is configured.");
-  const { supabase, user } = await requireVerifiedPhoneUser();
+  const { supabase, user } = await requireVerifiedUser();
   await rateLimitUser(user.id, "listing-update", 30, 60 * 60_000);
   const { id } = await context.params;
   const { data, error } = await supabase

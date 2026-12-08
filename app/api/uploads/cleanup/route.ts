@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { ApiError, ok, parseBody, rateLimitIp, rateLimitUser, withApi } from "../../../../lib/server/http";
-import { requireVerifiedPhoneUser } from "../../../../lib/supabase/auth";
+import { requireVerifiedUser } from "../../../../lib/supabase/auth";
 import { createSupabaseAdminClient } from "../../../../lib/supabase/admin";
 import { hasSupabaseConfig } from "../../../../lib/supabase/server";
 
@@ -17,7 +17,7 @@ export const POST = withApi(async (request) => {
     throw new ApiError(503, "UPLOAD_PROCESSING_UNAVAILABLE", "Image cleanup is unavailable.");
   }
   const input = await parseBody(cleanupSchema, request);
-  const { user } = await requireVerifiedPhoneUser();
+  const { user } = await requireVerifiedUser();
   await rateLimitUser(user.id, "upload-cleanup", 20, 60 * 60_000);
   if (input.paths.some((path) => !path.startsWith(`${user.id}/`))) {
     throw new ApiError(404, "UPLOAD_NOT_FOUND", "Image upload not found.");

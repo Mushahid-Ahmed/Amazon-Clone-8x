@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { isSubcategoryForCategory, LISTING_CATEGORIES, CONDITIONS, PTA_STATUSES, PAKISTAN_CITIES } from "../../../lib/marketplace";
 import { ApiError, ok, parseBody, rateLimitIp, rateLimitUser, withApi } from "../../../lib/server/http";
-import { requireVerifiedPhoneUser } from "../../../lib/supabase/auth";
+import { requireVerifiedUser } from "../../../lib/supabase/auth";
 import { hasSupabaseConfig } from "../../../lib/supabase/server";
 import { searchMarketplace } from "../../../lib/structured-search";
 
@@ -52,7 +52,7 @@ export const POST = withApi(async (request) => {
     throw new ApiError(400, "VALIDATION_ERROR", "IMEI details are only accepted for phones.");
   }
 
-  const { supabase, user } = await requireVerifiedPhoneUser();
+  const { supabase, user } = await requireVerifiedUser();
   await rateLimitUser(user.id, "listing-create", 5, 24 * 60 * 60_000);
   if (listing.images.some((path) => !path.startsWith(`${user.id}/`))) {
     throw new ApiError(400, "INVALID_IMAGE", "Listing photos must be uploaded to your own account folder.");

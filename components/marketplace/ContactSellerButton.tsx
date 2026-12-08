@@ -9,14 +9,14 @@ export default function ContactSellerButton({ listingId }: { listingId: string }
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [needsSignIn, setNeedsSignIn] = useState(false);
-  const [needsPhone, setNeedsPhone] = useState(false);
+  const [needsEmail, setNeedsEmail] = useState(false);
 
   async function contactSeller() {
     if (busy) return;
     setBusy(true);
     setError("");
     setNeedsSignIn(false);
-    setNeedsPhone(false);
+    setNeedsEmail(false);
     try {
       const response = await fetch("/api/conversations", {
         method: "POST",
@@ -26,7 +26,7 @@ export default function ContactSellerButton({ listingId }: { listingId: string }
       const result = await response.json() as { conversation_id?: string; error?: { code?: string; message?: string } };
       if (!response.ok) {
         if (result.error?.code === "UNAUTHENTICATED") setNeedsSignIn(true);
-        if (result.error?.code === "PHONE_NOT_VERIFIED") setNeedsPhone(true);
+        if (result.error?.code === "EMAIL_NOT_VERIFIED") setNeedsEmail(true);
         throw new Error(result.error?.message ?? "Could not contact this seller.");
       }
       if (!result.conversation_id) throw new Error("The conversation could not be opened.");
@@ -46,7 +46,6 @@ export default function ContactSellerButton({ listingId }: { listingId: string }
       <p className="mt-2 text-xs text-text-secondary">Keep contact details and identity numbers out of chat. Meet safely and inspect the device before paying.</p>
       {error && <p role="alert" className="mt-2 text-sm text-danger">{error}</p>}
       {needsSignIn && <Link href="/auth" className="mt-2 inline-block text-sm text-accent-secondary underline">Sign in to contact the seller</Link>}
-      {needsPhone && <Link href="/account" className="mt-2 inline-block text-sm text-accent-secondary underline">Verify your phone</Link>}
-    </div>
+      {needsEmail && <Link href="/auth" className="mt-2 inline-block text-sm text-accent-secondary underline">Resend the confirmation link</Link>}    </div>
   );
 }

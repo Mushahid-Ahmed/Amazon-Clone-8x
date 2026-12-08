@@ -2,7 +2,7 @@ import sharp from "sharp";
 import type { Metadata, Sharp } from "sharp";
 import { z } from "zod";
 import { ApiError, ok, parseBody, rateLimitIp, rateLimitUser, withApi } from "../../../../lib/server/http";
-import { requireVerifiedPhoneUser } from "../../../../lib/supabase/auth";
+import { requireVerifiedUser } from "../../../../lib/supabase/auth";
 import { createSupabaseAdminClient } from "../../../../lib/supabase/admin";
 import { hasSupabaseConfig } from "../../../../lib/supabase/server";
 
@@ -38,7 +38,7 @@ export const POST = withApi(async (request) => {
   await rateLimitIp(request, "upload-finalize", 30, 60 * 60_000);
   if (!hasSupabaseConfig()) throw new ApiError(503, "MARKETPLACE_NOT_CONFIGURED", "Image processing is unavailable.");
   const input = await parseBody(finalizeSchema, request);
-  const { user } = await requireVerifiedPhoneUser();
+  const { user } = await requireVerifiedUser();
   await rateLimitUser(user.id, "upload-finalize", 20, 24 * 60 * 60_000);
   if (!input.path.startsWith(`${user.id}/`)) throw new ApiError(404, "UPLOAD_NOT_FOUND", "Image upload not found.");
   if (!process.env.SUPABASE_SERVICE_ROLE_KEY) {

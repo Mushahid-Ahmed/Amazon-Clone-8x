@@ -235,30 +235,22 @@ test("staging proves listing, search, RLS, messaging, reporting and moderation p
   const cleanupImages: string[] = [];
   const createLocalUser = async (
     role: string,
-    phoneVerified: boolean,
+    emailVerified: boolean,
     grantAdmin = false,
   ): Promise<StagingUser> => {
     const email = `e2e-${role}-${randomUUID()}@example.test`;
     const password = `${randomUUID()}Aa1!`;
-    const phoneSuffix = (Number.parseInt(randomUUID().slice(0, 8), 16) % 10_000_000)
-      .toString().padStart(7, "0");
-    const phone = `+92300${phoneSuffix}`;
     const { data, error } = await service.auth.admin.createUser({
       email,
       password,
-      email_confirm: true,
-      phone,
-      phone_confirm: phoneVerified,
+      email_confirm: emailVerified,
       user_metadata: { display_name: `E2E ${role}` },
     });
     if (error || !data.user) throw new Error(`Could not create local E2E ${role} account.`);
     localUserIds.push(data.user.id);
 
     const { error: profileError } = await service.from("profiles")
-      .update({
-        display_name: `E2E ${role}`,
-        phone_verified_at: phoneVerified ? new Date().toISOString() : null,
-      })
+      .update({ display_name: `E2E ${role}` })
       .eq("id", data.user.id);
     if (profileError) throw new Error(`Could not initialize the local E2E ${role} profile.`);
     if (grantAdmin) {
@@ -297,18 +289,10 @@ test("staging proves listing, search, RLS, messaging, reporting and moderation p
         password: process.env.STAGING_ADMIN_PASSWORD!,
       }, authConfig);
     users.push(admin);
-    expect(buyer.user.phone_confirmed_at).toBeTruthy();
-    expect(seller.user.phone_confirmed_at).toBeTruthy();
-    expect(unverified.user.phone_confirmed_at).toBeFalsy();
+    expect(buyer.user.email_confirmed_at).toBeTruthy();
+    expect(seller.user.email_confirmed_at).toBeTruthy();
+    expect(unverified.user.email_confirmed_at).toBeFalsy();
     expect(buyer.user.email).toBeTruthy();
-    expect(buyer.user.phone).toBeTruthy();
-    const captchaRequired = await buyer.context.post("/api/auth/otp/send", {
-      data: {
-        phone: isLocalTarget ? "+923001234567" : buyer.user.phone,
-        display_name: "Staging Buyer",
-      },
-    });
-    expect(captchaRequired.status(), await captchaRequired.text()).toBe(503);
     const clientRedirectRejected = await buyer.context.post("/api/auth/email/send", {
       data: { email: buyer.user.email, redirect_to: "https://attacker.example/auth/callback" },
     });
@@ -359,6 +343,8 @@ test("staging proves listing, search, RLS, messaging, reporting and moderation p
       },
     });
     expect(unverifiedResponse.status()).toBe(403);
+    expect((await unverifiedResponse.json() as { error?: { code?: string } }).error?.code)
+      .toBe("EMAIL_NOT_VERIFIED");
 
     const ownListing = await createListing(buyer.context, "Edge 2022", { r: 210, g: 40, b: 40 }, cleanupImages);
     listings.push(ownListing);
@@ -519,7 +505,7 @@ test("staging proves listing, search, RLS, messaging, reporting and moderation p
 
     const publicPayload = JSON.stringify(motorola);
     expect(publicPayload).not.toContain(buyer.user.email ?? "");
-    expect(publicPayload).not.toContain(buyer.user.phone ?? "not-a-phone");
+    expect(publicPayload).not.toMatch(/@example\.test/);
     expect(publicPayload).not.toContain("imei");
 
     const report = await buyer.context.post("/api/reports", {
@@ -545,6 +531,12 @@ test("staging proves listing, search, RLS, messaging, reporting and moderation p
     });
     expect(conversation.status()).toBe(201);
     conversationId = (await conversation.json() as { conversation_id: string }).conversation_id;
+    const unverifiedContact = await unverified.context.post("/api/conversations", {
+      data: { listing_id: samsungListing.id },
+    });
+    expect(unverifiedContact.status()).toBe(403);
+    expect((await unverifiedContact.json() as { error?: { code?: string } }).error?.code)
+      .toBe("EMAIL_NOT_VERIFIED");
     const sentMessage = await buyer.context.post(`/api/conversations/${conversationId}/messages`, {
       data: { body: "Staging-only participant read/write positive control." },
     });
