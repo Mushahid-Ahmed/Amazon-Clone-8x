@@ -736,9 +736,22 @@ proves a wrong code fails closed with 400 `INVALID_CODE`. PROVEN at `af1ac22`
 quality, database and marketplace-local all passed, staging-security stayed
 skipped.
 
+TechDrop is live on the existing Vercel project. `main` fast-forwarded to
+`c638a60`, and `https://amazon-clone-wheat-pi.vercel.app` serves the rebuild:
+`/api/health` answers
+`{"status":"ok","database":"up","rateLimit":"distributed","storage":"up"}`.
+All seven migrations are applied to Supabase project `everyday-8x-amazon`
+(`vhdfddzsgjxfocdiloso`, ap-southeast-1). The old demo tables moved to schema
+`legacy_amazon`, and the management-API path needed a one-off table-grant
+repair because it does not inherit Supabase's default ACLs. Auth uses the
+production alias as `site_url`, allows the Vercel origins plus loopback, and
+issues six-digit codes (`mailer_otp_length: 6`).
+
 Staging-backed database, auth, upload, RLS and rate-limit proof, Upstash 429,
-email delivery (no SMTP provider is configured; the hosted Supabase email
-template must be mirrored in the dashboard), hosted Supabase staging,
-Vercel deployment and custom-domain behavior remain BLOCKED: no staging
-project, provider credentials or domain are configured. Launch readiness is not
-claimed.
+custom-domain behavior and hosted email-code delivery remain BLOCKED. The free
+tier refuses template edits while the default mailer is in use ("Email
+template modification is not available for free tier projects using the
+default email provider"), so hosted messages carry the link without
+`{{ .Token }}` and the default mailer caps near two messages per hour; a custom
+SMTP provider lifts both. No staging project or domain is configured. Launch
+readiness is not claimed.
