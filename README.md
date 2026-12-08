@@ -15,11 +15,12 @@ expected until sellers publish real devices.
 
 ## Configure Supabase
 
-1. Create a Supabase project and enable phone authentication/OTP and email
-   magic links in its Auth settings. Configure the relevant trusted SMS/email
-   providers and redirect URLs for the local and deployed origins.
+1. Create a Supabase project and enable email authentication in its Auth
+   settings. Configure a trusted email provider, redirect URLs for the local
+   and deployed origins, and a magic-link template that also renders the
+   six-digit code (`{{ .Token }}`), as in `supabase/templates/magic_link.html`.
 2. Apply migrations `202612050001_marketplace.sql` through
-   `202612050005_reference_device_catalog.sql` in order. They create profile,
+   `202612080001_email_verified_gate.sql` in order. They create profile,
    seller, listing, search, trust and reference-catalog tables; RLS policies;
    image storage; aliases; and the structured search, moderation and
    image-fingerprint functions. The device catalog is reference taxonomy, not
@@ -43,8 +44,9 @@ access are required to exercise signup and real listing submissions.
 
 ## Marketplace behavior
 
-- Phone OTP is the publishing verification path. Email magic-link sign-in is
-  available as a fallback but does not authorize publishing.
+- A confirmed email is the publishing and contacting verification path.
+  Sign-in delivers a link and a six-digit code; an unconfirmed account can
+  browse but cannot publish, upload listing photos or contact sellers.
 - Listings require structured device fields and device type, a Pakistan
   city/area, PKR price, condition, PTA status for phones, and 1–10
   seller-uploaded images.
@@ -55,7 +57,7 @@ access are required to exercise signup and real listing submissions.
   private quarantine bucket, are decoded and re-encoded as WebP on the server,
   then stored in the public `listing-images` bucket. The pipeline strips
   metadata, caps dimensions and records perceptual fingerprints. Uploads
-  require phone verification and a server-only service role key.
+  require a confirmed email and a server-only service role key.
 - Search results and public details include only `active` listings. New
   submissions enter `pending_review` and require administrator approval.
 - Browse search parses Unicode-normalized brand/model/category/device type,
@@ -100,9 +102,8 @@ server-only secret values against emitted browser assets.
   use Next.js image optimization and allow only the configured Supabase
   `listing-images` path. Private app routes are excluded from search crawling.
 - Production API requests require Upstash Redis configuration; limits fail
-  closed if the shared store is absent or unavailable. OTP and email-link
-  requests use generic responses to reduce account enumeration. Production
-  phone OTP also requires Turnstile verification.
+  closed if the shared store is absent or unavailable. Sign-in link and code
+  requests use generic responses to reduce account enumeration.
 - Vercel schedules orphan-upload reaping daily at 03:00 UTC, within the Hobby
   cron limit. This cleanup schedule does not replace expiry or retention
   policies for marketplace listings and analytics.
@@ -110,15 +111,15 @@ server-only secret values against emitted browser assets.
   project, HTTPS Vercel preview, Upstash Redis and four test accounts. Set the
   `STAGING_*` variables in `.env.example` and explicitly confirm the
   non-production project before running `npm run test:staging-security`.
-  User A and B must be phone-verified, User A's seller profile must be pending,
-  the unverified user must lack phone verification, and the admin must already
-  have an explicit `admin_users` grant.
+  User A and B must have confirmed email addresses, User A's seller profile
+  must be pending, the unverified user must have an unconfirmed email, and the
+  admin must already have an explicit `admin_users` grant.
   Listings, images, reports, messages and test conversation data are cleaned
   up; append-only moderation history and minimized anonymous search events
   intentionally remain. Never run this test against production.
 - The `database` and `marketplace-local` GitHub Actions jobs use the pinned
   Supabase CLI and a fresh local database; they need no hosted Supabase,
-  Turnstile, Upstash or Vercel credentials. The local production-mode suite
+  Upstash or Vercel credentials. The local production-mode suite
   creates temporary `e2e-` accounts and listings, checks upload ownership,
   expiry, search, moderation and orphan-image reaping, then verifies fixture
   cleanup. Its isolated local-only teardown truncates the append-only
