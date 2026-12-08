@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
+import { createClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { ApiError, ok, parseBody, rateLimit, rateLimitIp, withApi } from "../../../../../lib/server/http";
-import { createSupabaseServerClient, hasSupabaseConfig, isLocalTestTarget } from "../../../../../lib/supabase/server";
+import { hasSupabaseConfig, isLocalTestTarget } from "../../../../../lib/supabase/server";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -28,16 +29,28 @@ export const POST = withApi(async (request) => {
   if (process.env.NODE_ENV === "production" && siteUrl.protocol !== "https:" && !isLocalTestTarget()) {
     throw new ApiError(503, "AUTH_NOT_CONFIGURED", "Email sign-in is not configured.");
   }
-  const redirect = new URL("/auth/callback", siteUrl.origin);
+  const redirect = new URL("/auth/link", siteUrl.origin);
   redirect.searchParams.set("next", "/sell");
 
-  const supabase = await createSupabaseServerClient();
+  // Implicit flow keeps the emailed link usable in whichever browser opens it;
+  // PKCE breaks when Gmail opens the link in a different browser than the one
+  // that requested it.
+  const supabase = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
+    auth: {
+      flowType: "implicit",
+      persistSession: false,
+      autoRefreshToken: false,
+      detectSessionInUrl: false,
+    },
+  });
   const { error } = await supabase.auth.signInWithOtp({
     email: input.email,
     options: { emailRedirectTo: redirect.toString() },
   });
-  if (error) {
-    return ok({ message: "If this address can receive a sign-in link, one has been sent." });
-  }
-  return ok({ message: "If this address can receive a sign-in link, one has been sent." });
+  void error;
+  return ok({ message: "If this address can receive a sign-in link, one has been sent.", code_delivery: codeDeliveryEnabled() });
 });
+
+function codeDeliveryEnabled(): boolean {
+  return process.env.EMAIL_CODE_DELIVERY !== "off";
+}

@@ -1440,6 +1440,31 @@ test("local browser journey publishes, discovers, messages, reports, moderates, 
     await check(removedOwnCard).toContainText("Status: removed");
     await check(removedOwnCard.getByRole("button", { name: "Remove" })).toHaveCount(0);
     await check(removedOwnCard.getByRole("link", { name: "Edit" })).toHaveCount(0);
+
+    // The emailed link must finish sign-in in whatever browser opens it, with no
+    // cookie from the browser that requested it.
+    const linkEmail = `e2e-journey-link-${randomUUID()}@example.test`;
+    const { data: linkUser, error: linkUserError } = await service.auth.admin.createUser({
+      email: linkEmail,
+      email_confirm: false,
+      user_metadata: { display_name: "Journey link" },
+    });
+    if (linkUserError || !linkUser.user) throw new Error("Could not create the local link-flow account.");
+    userIds.push(linkUser.user.id);
+    const linkContext = await browser.newContext();
+    contexts.push(linkContext);
+    const linkPage = await linkContext.newPage();
+    const linkSend = await linkPage.request.post("/api/auth/email/send", { data: { email: linkEmail } });
+    check(linkSend.status(), `Link send replied ${linkSend.status()}: ${await linkSend.text()}`).toBe(200);
+    const linkAction = await waitForEmailActionLink(linkEmail);
+    await linkPage.goto(linkAction.toString(), { waitUntil: "domcontentloaded" });
+    await linkPage.waitForURL(/\/sell$/, { waitUntil: "domcontentloaded" });
+    check(new URL(linkPage.url()).origin).toBe(localAppUrl);
+    const linkSession = await linkPage.request.get("/api/auth/session");
+    check(linkSession.status()).toBe(200);
+    const linkSessionBody = await linkSession.json() as { signed_in?: boolean; email_verified?: boolean };
+    check(linkSessionBody.signed_in).toBe(true);
+    check(linkSessionBody.email_verified).toBe(true);
   } finally {
     const listingRows = userIds.length ? await listOwnListings(userIds[0]) : [];
     const listingIds = [...new Set([...fixtureListingIds, ...listingRows.map(({ id }) => id)])];
