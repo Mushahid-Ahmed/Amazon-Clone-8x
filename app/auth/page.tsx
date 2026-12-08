@@ -29,7 +29,7 @@ export default function AuthPage() {
         });
         if (!response.ok) throw new Error("Email sign-in is temporarily unavailable.");
         setSent(true);
-        setMessage("If this address can sign in, an email is on its way. Open the link, or enter the 6-digit code below.");
+        setMessage("If this address can sign in, an email is on its way. Open the link to finish. If your email includes a 6-digit code, you can enter it below.");
         return;
       }
       const response = await fetch("/api/auth/email/verify", {

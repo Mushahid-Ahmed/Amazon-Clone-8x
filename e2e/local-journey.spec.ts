@@ -778,7 +778,7 @@ test("local browser journey publishes, discovers, messages, reports, moderates, 
     await unverified.page.getByLabel("Email address").fill(unverified.email);
     await unverified.page.getByRole("button", { name: "Email me a sign-in link" }).click();
     await check(unverified.page.getByRole("status").filter({ hasText: "If this address can sign in" }))
-      .toHaveText("If this address can sign in, an email is on its way. Open the link, or enter the 6-digit code below.");
+      .toHaveText("If this address can sign in, an email is on its way. Open the link to finish. If your email includes a 6-digit code, you can enter it below.");
     const signInCode = await waitForEmailCode(unverified.email);
     await unverified.page.getByLabel("6-digit code").fill(signInCode);
     const verifyResponsePromise = unverified.page.waitForResponse(
