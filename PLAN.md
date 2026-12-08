@@ -708,12 +708,16 @@ storage-upload and conversation policies at the confirmed email instead of the
 confirmed phone. Sign-in is email-only: `/auth` posts to `/api/auth/email/send`,
 and the in-app phone form, the OTP and phone API routes, the Turnstile widget,
 the Cloudflare CSP allowances and the local SMS test hook are removed. The
-journey signs in an account created with an unconfirmed email, proves the exact
-403s and that no conversation row is written, opens the emailed confirmation
-link from Mailpit, asserts the session flips to `email_verified` and the profile
-row to `verified`, then opens a conversation. PROVEN at `PENDING_SHA`
-([run](https://github.com/Mushahid-Ahmed/Amazon-Clone-8x/actions)): quality,
-database and marketplace-local all passed, staging-security stayed skipped.
+journey signs in an account created with an unconfirmed email (GoTrue refuses
+password sign-in for an unconfirmed address, so the fixture signs in first and
+then clears the confirmation through local SQL), proves the exact 403s and that
+no conversation row is written, opens the emailed confirmation link from
+Mailpit, asserts the session flips to `email_verified` and the profile row to
+`verified`, then opens a conversation. PROVEN at `f1cd8e1` and its retry
+`46b3230`
+([48034540105](https://github.com/Mushahid-Ahmed/Amazon-Clone-8x/actions/runs/48034540105)):
+quality, database and marketplace-local all passed, staging-security stayed
+skipped.
 
 Staging-backed database, auth, upload, RLS and rate-limit proof, Upstash 429,
 email delivery (no SMTP provider is configured), hosted Supabase staging,
