@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { isSubcategoryForCategory, LISTING_CATEGORIES, CONDITIONS, PTA_STATUSES, PAKISTAN_CITIES } from "../../../lib/marketplace";
-import { ApiError, ok, parseBody, rateLimitIp, rateLimitUser, withApi } from "../../../lib/server/http";
+import { ApiError, ok, parseBody, rateLimitIp, withApi } from "../../../lib/server/http";
 import { requireVerifiedUser } from "../../../lib/supabase/auth";
 import { hasSupabaseConfig } from "../../../lib/supabase/server";
 import { searchMarketplace } from "../../../lib/structured-search";
@@ -65,7 +65,16 @@ export const POST = withApi(async (request) => {
   if (sellerName.length < 2 || sellerName.length > 80) {
     throw new ApiError(400, "SELLER_NAME_REQUIRED", "Choose a seller name between 2 and 80 characters before publishing.");
   }
-  await rateLimitUser(user.id, "listing-create", 5, 24 * 60 * 60_000);
+  const dayAgo = new Date(Date.now() - 24 * 60 * 60_000).toISOString();
+  const { count: recentListings, error: quotaError } = await supabase
+    .from("listings")
+    .select("id", { count: "exact", head: true })
+    .eq("seller_id", user.id)
+    .gte("created_at", dayAgo);
+  if (quotaError) throw new ApiError(502, "LISTING_QUOTA_UNAVAILABLE", "Could not check your publishing limit.");
+  if ((recentListings ?? 0) >= 5) {
+    throw new ApiError(429, "LISTING_LIMIT_REACHED", "You have published 5 listings in the last 24 hours. Try again later.");
+  }
   if (listing.images.some((path) => !path.startsWith(`${user.id}/`))) {
     throw new ApiError(400, "INVALID_IMAGE", "Listing photos must be uploaded to your own account folder.");
   }
