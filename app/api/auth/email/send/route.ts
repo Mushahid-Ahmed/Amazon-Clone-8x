@@ -47,7 +47,9 @@ export const POST = withApi(async (request) => {
     email: input.email,
     options: { emailRedirectTo: redirect.toString() },
   });
-  void error;
+  if (error?.status === 429) {
+    throw new ApiError(429, "EMAIL_RATE_LIMITED", "Too many sign-in emails were requested. Wait a few minutes and try again.");
+  }
   return ok({ message: "If this address can receive a sign-in link, one has been sent.", code_delivery: codeDeliveryEnabled() });
 });
 

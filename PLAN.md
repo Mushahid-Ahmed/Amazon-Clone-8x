@@ -747,11 +747,31 @@ repair because it does not inherit Supabase's default ACLs. Auth uses the
 production alias as `site_url`, allows the Vercel origins plus loopback, and
 issues six-digit codes (`mailer_otp_length: 6`).
 
-Staging-backed database, auth, upload, RLS and rate-limit proof, Upstash 429,
-custom-domain behavior and hosted email-code delivery remain BLOCKED. The free
-tier refuses template edits while the default mailer is in use ("Email
-template modification is not available for free tier projects using the
-default email provider"), so hosted messages carry the link without
+Email links now finish sign-in in whichever browser opens them. The send route
+requests an implicit-flow magic link, so GoTrue returns the session in the URL
+fragment rather than a PKCE `?code=` that needs the requesting browser's
+verifier cookie; that cookie was absent when Gmail opened the link in a
+different browser, which is why the first live attempt landed on
+`/auth?error=link`. The emailed link points at `/auth/link`, which adopts the
+tokens through a rate-limited `POST /api/auth/email/session`, strips them from
+the address bar, and continues to `/sell`. Hosted deployments set
+`EMAIL_CODE_DELIVERY=off`, so the form shows the link flow only and no longer
+promises a code the free-tier default mailer cannot include; local runs keep
+the code path covered by the journey. The legacy `store_auth_user_created`
+trigger that still wrote to the removed `public.users` table was dropped, so
+new accounts can sign up again. The browser journey now opens a real emailed
+link in a fresh context and asserts the `/sell` landing plus a verified
+session. Live proof at `0073ef3` used `admin.generateLink` on the production
+project to sign a throwaway account in through `/auth/link` without spending a
+mail slot: final URL `/sell`, no `access_token` left in the URL, session
+`{signed_in: true, email_verified: true}`, only the auth-token cookie set, no
+console or page errors.
+
+Hosted email-template editing and code delivery still require a custom SMTP
+provider. The free tier refuses template edits while the default mailer is in
+use ("Email template modification is not available for free tier projects
+using the default email provider"), so hosted messages carry the link without
 `{{ .Token }}` and the default mailer caps near two messages per hour; a custom
-SMTP provider lifts both. No staging project or domain is configured. Launch
-readiness is not claimed.
+SMTP provider lifts both. Staging-backed database, auth, upload, RLS and
+rate-limit proof, Upstash 429, and custom-domain behavior remain BLOCKED. No
+staging project or domain is configured. Launch readiness is not claimed.

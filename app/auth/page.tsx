@@ -39,7 +39,10 @@ function SignInForm() {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ email: email.trim() }),
         });
-        if (!response.ok) throw new Error("Email sign-in is temporarily unavailable.");
+        if (!response.ok) {
+          const failure = await response.json().catch(() => null) as { error?: { message?: string } } | null;
+          throw new Error(failure?.error?.message ?? "Email sign-in is temporarily unavailable.");
+        }
         const result = await response.json() as { code_delivery?: boolean };
         const canEnterCode = result.code_delivery === true;
         setSent(true);
