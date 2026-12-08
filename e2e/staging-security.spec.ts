@@ -308,6 +308,12 @@ test("staging proves listing, search, RLS, messaging, reporting and moderation p
       data: { email: buyer.user.email, redirect_to: "https://attacker.example/auth/callback" },
     });
     expect(clientRedirectRejected.status()).toBe(400);
+    const invalidCode = await buyer.context.post("/api/auth/email/verify", {
+      data: { email: buyer.user.email, token: "000000" },
+    });
+    expect(invalidCode.status()).toBe(400);
+    expect((await invalidCode.json() as { error?: { code?: string } }).error?.code)
+      .toBe("INVALID_CODE");
     const { data: buyerProfile, error: buyerProfileError } = await service.from("profiles")
       .select("account_status").eq("id", buyer.user.id).single();
     const { data: buyerSellerProfile, error: buyerSellerError } = await service.from("seller_profiles")

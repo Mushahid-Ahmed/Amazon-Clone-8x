@@ -46,6 +46,6 @@ export default function ContactSellerButton({ listingId }: { listingId: string }
       <p className="mt-2 text-xs text-text-secondary">Keep contact details and identity numbers out of chat. Meet safely and inspect the device before paying.</p>
       {error && <p role="alert" className="mt-2 text-sm text-danger">{error}</p>}
       {needsSignIn && <Link href="/auth" className="mt-2 inline-block text-sm text-accent-secondary underline">Sign in to contact the seller</Link>}
-      {needsEmail && <Link href="/auth" className="mt-2 inline-block text-sm text-accent-secondary underline">Resend the confirmation link</Link>}    </div>
+      {needsEmail && <Link href="/auth" className="mt-2 inline-block text-sm text-accent-secondary underline">Resend the sign-in email</Link>}    </div>
   );
 }

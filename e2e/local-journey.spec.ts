@@ -64,7 +64,7 @@ function sqlTextArray(values: string[]): string {
   return values.length ? `ARRAY[${values.map(sqlLiteral).join(",")}]::text[]` : "ARRAY[]::text[]";
 }
 
-async function waitForEmailActionLink(email: string): Promise<URL> {
+async function waitForEmailBody(email: string): Promise<string> {
   let messageId = "";
   await expect.poll(async () => {
     const messagesResponse = await fetch(new URL("/api/v1/messages", localMailpitUrl));
@@ -77,16 +77,27 @@ async function waitForEmailActionLink(email: string): Promise<URL> {
     });
     messageId = String(message?.ID ?? message?.id ?? "");
     return messageId;
-  }, { timeout: 15_000, message: "The local Supabase email link should arrive in Mailpit." }).not.toBe("");
+  }, { timeout: 15_000, message: "The local Supabase email should arrive in Mailpit." }).not.toBe("");
 
   const messageResponse = await fetch(new URL(`/api/v1/message/${encodeURIComponent(messageId)}`, localMailpitUrl));
   if (!messageResponse.ok) throw new Error("Could not open the local Supabase email message.");
   const message = await messageResponse.json() as Record<string, unknown>;
-  const emailBody = `${String(message.Text ?? message.text ?? "")}\n${String(message.HTML ?? message.html ?? "")}`
+  return `${String(message.Text ?? message.text ?? "")}\n${String(message.HTML ?? message.html ?? "")}`
     .replace(/&amp;/g, "&");
+}
+
+async function waitForEmailActionLink(email: string): Promise<URL> {
+  const emailBody = await waitForEmailBody(email);
   const actionLinkText = emailBody.match(/https?:\/\/127\.0\.0\.1:54321\/auth\/v1\/verify\?[^\s"'<>]+/)?.[0];
   if (!actionLinkText) throw new Error("The local Supabase email did not contain its verification link.");
   return new URL(actionLinkText);
+}
+
+async function waitForEmailCode(email: string): Promise<string> {
+  const emailBody = await waitForEmailBody(email);
+  const code = emailBody.match(/enter the code:\s*(\d{6})/i)?.[1];
+  if (!code) throw new Error("The local Supabase email did not contain its 6-digit code.");
+  return code;
 }
 
 async function createFixtureImage(directory: string, name: string, background: string, shape: string): Promise<string> {
@@ -758,20 +769,24 @@ test("local browser journey publishes, discovers, messages, reports, moderates, 
     check(runLocalSql(databaseUrl, `
       select count(*) from public.conversations where listing_id = ${sqlLiteral(motorolaListing.id)};
     `)).toBe("0");
-    await check(unverified.page.getByRole("link", { name: "Resend the confirmation link" })).toHaveAttribute("href", "/auth");
+    await check(unverified.page.getByRole("link", { name: "Resend the sign-in email" })).toHaveAttribute("href", "/auth");
     check(runLocalSql(databaseUrl, `
       select case when email_verified_at is null then 'unverified' else 'verified' end
       from public.profiles where id = ${sqlLiteral(unverified.id)};
     `)).toBe("unverified");
-    const confirmationRequest = await unverified.page.request.post("/api/auth/email/send", {
-      data: { email: unverified.email },
-    });
-    check(confirmationRequest.status()).toBe(200);
-    const confirmationLink = await waitForEmailActionLink(unverified.email);
-    if (confirmationLink.origin !== localSupabaseUrl) {
-      throw new Error("The local Supabase confirmation link targeted an unexpected origin.");
-    }
-    await unverified.page.goto(confirmationLink.toString());
+    await unverified.page.goto("/auth");
+    await unverified.page.getByLabel("Email address").fill(unverified.email);
+    await unverified.page.getByRole("button", { name: "Email me a sign-in link" }).click();
+    await check(unverified.page.getByRole("status").filter({ hasText: "If this address can sign in" }))
+      .toHaveText("If this address can sign in, an email is on its way. Open the link, or enter the 6-digit code below.");
+    const signInCode = await waitForEmailCode(unverified.email);
+    await unverified.page.getByLabel("6-digit code").fill(signInCode);
+    const verifyResponsePromise = unverified.page.waitForResponse(
+      (response) => response.url().endsWith("/api/auth/email/verify") && response.request().method() === "POST",
+    );
+    await unverified.page.getByRole("button", { name: "Verify code" }).click();
+    const verifyResponse = await verifyResponsePromise;
+    check(verifyResponse.status(), `Code verification replied ${verifyResponse.status()}: ${await verifyResponse.text()}`).toBe(200);
     await check(unverified.page).toHaveURL(/\/sell$/);
     const verifiedSession = await unverified.page.request.get("/api/auth/session");
     check(verifiedSession.status()).toBe(200);
