@@ -103,18 +103,39 @@ async function signIn(credentials: Credentials, config: AuthClientConfig): Promi
   return { context, user: data.user };
 }
 
+// A flat-colour image hashes the same no matter its colour, so every fixture would
+// look like a reused photo. Deterministic noise keyed to the colour keeps distinct
+// colours perceptually distinct while identical colours stay identical duplicates.
+function fixturePixels(color: { r: number; g: number; b: number }): Buffer {
+  const width = 48;
+  const height = 48;
+  const pixels = Buffer.alloc(width * height * 3);
+  let state = ((color.r << 16) | (color.g << 8) | color.b) ^ 0x9e3779b9;
+  const clamp = (value: number) => Math.max(0, Math.min(255, value));
+  for (let offset = 0; offset < pixels.length; offset += 3) {
+    state ^= state << 13;
+    state ^= state >>> 17;
+    state ^= state << 5;
+    state >>>= 0;
+    const jitter = (state % 101) - 50;
+    pixels[offset] = clamp(color.r + jitter);
+    pixels[offset + 1] = clamp(color.g + jitter);
+    pixels[offset + 2] = clamp(color.b + jitter);
+  }
+  return pixels;
+}
+
 async function uploadImage(
   context: APIRequestContext,
   color: { r: number; g: number; b: number },
   cleanupImages: string[],
   finalize = true,
 ) {
-  const image = await sharp({
-    create: { width: 48, height: 48, channels: 3, background: color },
-  }).jpeg().withExif({
-    IFD0: { Make: "TechDrop staging fixture" },
-    IFD2: { GPSLatitude: "24/1,51/1,0/1", GPSLatitudeRef: "N" },
-  }).toBuffer();
+  const image = await sharp(fixturePixels(color), { raw: { width: 48, height: 48, channels: 3 } })
+    .jpeg().withExif({
+      IFD0: { Make: "TechDrop staging fixture" },
+      IFD2: { GPSLatitude: "24/1,51/1,0/1", GPSLatitudeRef: "N" },
+    }).toBuffer();
   const signResponse = await context.post("/api/uploads/sign", {
     data: { content_type: "image/jpeg", size: image.byteLength },
   });
