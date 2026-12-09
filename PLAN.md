@@ -795,3 +795,31 @@ listing as the real account (201, `/seller/listings?submitted=1`) and at
 probe listing, images and user were removed afterwards. A general profile page
 to change the name later does not exist yet; the prompt reappears only when the
 name is missing or cleared.
+
+Publishing no longer waits for an administrator. `lib/review/auto-review.ts`
+runs a deterministic rulebook over the title, seller notes and area before the
+insert. Clean listings are inserted as `pending_review`, re-read for the
+duplicate-photo flag the trigger raises, and—when unflagged—promoted to
+`active` with a 30-day expiry through the service-role client: the same state
+an admin approval produces, reached in the same request. Prohibited goods
+(weapons, drugs, replicas, counterfeit or stolen goods, passports, CNICs,
+payment cards, CVVs) and contact details (phone numbers, email addresses,
+links, 15-digit IMEIs) are refused with 422 `AUTO_REVIEW_REJECTED` and a
+readable reason that names what to remove; the uploaded photos are deleted and
+their fingerprints cleared so a rejected attempt leaves nothing behind. Reused
+photos still stop at the human queue, because the fingerprint trigger sets
+`requires_manual_review` and the route never promotes a flagged row. Live proof
+on production at `f3e3909` published a clean listing (201, `status: "active"`,
+seller card "Active", public page 200, row active until 2027-01-08) and
+refused a listing carrying a phone number (422, zero rows, image removed).
+The original rulebook commit (`d785d02`) accidentally broke `test:unit`
+because the route statically imported the service-role module's `server-only`
+guard; `f3e3909` loads it lazily instead, and the eight unit tests, typecheck
+and lint pass again. The local
+marketplace spec's flat-colour JPEG fixtures all hashed to the same all-zero
+dHash, so its second clean listing was held as a reused photo; the fixture
+generator now mixes deterministic noise keyed to the colour, which keeps
+distinct colours 26–36 bits apart (threshold ≤5) while identical colours still
+collide, so the duplicate probe still exercises the human queue. A general
+profile page and email notifications for sellers remain absent. Launch
+readiness is not claimed.
