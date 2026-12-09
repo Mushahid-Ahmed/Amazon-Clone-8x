@@ -2,13 +2,19 @@ import { z } from "zod";
 import { isSubcategoryForCategory, LISTING_CATEGORIES, CONDITIONS, PTA_STATUSES, PAKISTAN_CITIES } from "../../../lib/marketplace";
 import { evaluateListingReview } from "../../../lib/review/auto-review";
 import { ApiError, ok, parseBody, rateLimitIp, withApi } from "../../../lib/server/http";
-import { createSupabaseAdminClient } from "../../../lib/supabase/admin";
 import { requireVerifiedUser } from "../../../lib/supabase/auth";
 import { hasSupabaseConfig } from "../../../lib/supabase/server";
 import { searchMarketplace } from "../../../lib/structured-search";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+
+// The admin module carries a server-only guard that Node's test runner cannot resolve,
+// so load it lazily to keep the route importable in unit tests.
+async function createAdminClient() {
+  const { createSupabaseAdminClient } = await import("../../../lib/supabase/admin");
+  return createSupabaseAdminClient();
+}
 
 const createSchema = z.object({
   brand: z.string().trim().min(1).max(80),
@@ -85,7 +91,7 @@ export const POST = withApi(async (request) => {
   const review = evaluateListingReview({ title, seller_notes: listing.seller_notes, area: listing.area });
   if (review.decision === "reject") {
     if (process.env.SUPABASE_SERVICE_ROLE_KEY) {
-      const admin = createSupabaseAdminClient();
+      const admin = await createAdminClient();
       const { error: imageError } = await admin.storage.from("listing-images").remove(listing.images);
       if (imageError) console.error("[listings] auto-review image cleanup failed:", imageError.message);
       const { error: fingerprintError } = await admin.from("listing_image_fingerprints").delete().in("storage_path", listing.images);
@@ -136,7 +142,7 @@ export const POST = withApi(async (request) => {
   if (readBackError) console.error("[listings] review flag read failed:", readBackError.code, readBackError.message);
   if (!readBackError && stored && !stored.requires_manual_review && process.env.SUPABASE_SERVICE_ROLE_KEY) {
     const now = new Date();
-    const { error: publishError } = await createSupabaseAdminClient()
+    const { error: publishError } = await (await createAdminClient())
       .from("listings")
       .update({
         status: "active",
