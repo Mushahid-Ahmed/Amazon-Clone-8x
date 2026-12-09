@@ -814,12 +814,16 @@ seller card "Active", public page 200, row active until 2027-01-08) and
 refused a listing carrying a phone number (422, zero rows, image removed).
 The original rulebook commit (`d785d02`) accidentally broke `test:unit`
 because the route statically imported the service-role module's `server-only`
-guard; `f3e3909` loads it lazily instead, and the eight unit tests, typecheck
-and lint pass again. The local
-marketplace spec's flat-colour JPEG fixtures all hashed to the same all-zero
-dHash, so its second clean listing was held as a reused photo; the fixture
-generator now mixes deterministic noise keyed to the colour, which keeps
-distinct colours 26–36 bits apart (threshold ≤5) while identical colours still
-collide, so the duplicate probe still exercises the human queue. A general
-profile page and email notifications for sellers remain absent. Launch
-readiness is not claimed.
+guard; `f3e3909` loads it lazily instead, and the unit tests, typecheck and
+lint pass again (`c2533ec` pins the rulebook with five rule-level tests). The
+local marketplace spec's flat-colour JPEG fixtures all hashed to the same
+all-zero dHash, so its second clean listing was held as a reused photo; the
+fixture generator now mixes deterministic noise keyed to the colour, which
+keeps distinct colours 26–36 bits apart (threshold ≤5) while identical colours
+still collide, so the duplicate probe still exercises the human queue. The
+browser journey's fixtures shared one drawing whose grayscale structure
+collided no matter the colours (Motorola↔Samsung distance 4, the rest 0), so
+each fixture now uses its own shape layout, measured 19–34 bits apart while
+the byte-identical duplicate probe still parks for a human. A general profile
+page and email notifications for sellers remain absent. Launch readiness is
+not claimed.

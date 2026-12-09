@@ -100,10 +100,20 @@ async function waitForEmailCode(email: string): Promise<string> {
   return code;
 }
 
-async function createFixtureImage(directory: string, name: string, background: string, shape: string): Promise<string> {
+// The duplicate-photo trigger hashes the rendered photo, so sharing one drawing
+// between fixtures would look like a reused photo. Each layout differs enough
+// in shape placement to keep clean fixtures 19+ bits apart (threshold is 5).
+const FIXTURE_LAYOUTS = [
+  (shape: string) => `<rect x="28" y="24" width="118" height="176" rx="18" fill="${shape}"/><circle cx="224" cy="82" r="44" fill="#ffffff"/><path d="M172 190 L236 126 L292 190 Z" fill="${shape}"/>`,
+  (shape: string) => `<rect x="174" y="24" width="118" height="176" rx="18" fill="${shape}"/><circle cx="96" cy="82" r="44" fill="#ffffff"/><path d="M28 190 L84 126 L148 190 Z" fill="${shape}"/>`,
+  (shape: string) => `<rect x="40" y="128" width="240" height="76" rx="14" fill="${shape}"/><circle cx="70" cy="60" r="36" fill="#ffffff"/><path d="M200 76 L244 30 L292 76 Z" fill="${shape}"/>`,
+  (shape: string) => `<circle cx="150" cy="110" r="64" fill="#ffffff"/><rect x="258" y="40" width="24" height="160" rx="12" fill="${shape}"/><path d="M60 210 L110 150 L160 210 Z" fill="${shape}"/>`,
+] as const;
+
+async function createFixtureImage(directory: string, name: string, background: string, shape: string, layout: number): Promise<string> {
   const filePath = join(directory, `${name}.jpg`);
   const drawing = Buffer.from(
-    `<svg width="320" height="240" xmlns="http://www.w3.org/2000/svg"><rect x="28" y="24" width="118" height="176" rx="18" fill="${shape}"/><circle cx="224" cy="82" r="44" fill="#ffffff"/><path d="M172 190 L236 126 L292 190 Z" fill="${shape}"/></svg>`,
+    `<svg width="320" height="240" xmlns="http://www.w3.org/2000/svg">${FIXTURE_LAYOUTS[layout](shape)}</svg>`,
   );
   await sharp({
     create: { width: 320, height: 240, channels: 3, background },
@@ -315,9 +325,9 @@ test("local browser journey publishes, discovers, messages, reports, moderates, 
     const outsider = await createPersona("outsider");
     const unverified = await createPersona("unverified");
 
-    const motorolaImage = await createFixtureImage(tempDirectory, "motorola", "#2f5e83", "#ed9b40");
-    const samsungImage = await createFixtureImage(tempDirectory, "samsung", "#476c54", "#d95763");
-    const oneplusImage = await createFixtureImage(tempDirectory, "oneplus", "#5b4b8a", "#8fd14f");
+    const motorolaImage = await createFixtureImage(tempDirectory, "motorola", "#2f5e83", "#ed9b40", 0);
+    const samsungImage = await createFixtureImage(tempDirectory, "samsung", "#476c54", "#d95763", 1);
+    const oneplusImage = await createFixtureImage(tempDirectory, "oneplus", "#5b4b8a", "#8fd14f", 2);
     const motorolaTitle = "Motorola Edge 2022 8 GB RAM 128 GB";
     const samsungTitle = "Samsung Galaxy S8 64 GB";
     const oneplusTitle = "OnePlus Nord 3 16 GB RAM 256 GB";
@@ -612,7 +622,7 @@ test("local browser journey publishes, discovers, messages, reports, moderates, 
     `);
     check(activeStatus).toBe("3");
 
-    const seller2Image = await createFixtureImage(tempDirectory, "pixel", "#33475b", "#dfb45f");
+    const seller2Image = await createFixtureImage(tempDirectory, "pixel", "#33475b", "#dfb45f", 3);
     const seller2Notes = `Phase 7 suspension fixture ${randomUUID()}`;
     const seller2Title = "Google Pixel 7 128 GB";
     const seller2Bytes = await readFile(seller2Image);
