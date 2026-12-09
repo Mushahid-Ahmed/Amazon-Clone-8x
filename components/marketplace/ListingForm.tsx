@@ -1,10 +1,14 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from "react";
+import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { CATEGORY_SUBCATEGORIES, CONDITIONS, LISTING_CATEGORIES, PAKISTAN_CITIES, PTA_STATUSES } from "../../lib/marketplace";
 
 const fieldClass = "mt-1 w-full rounded-xl border border-border bg-background px-4 py-3 text-text-primary outline-none focus:border-accent-secondary";
+const PHOTO_TYPES = ["image/jpeg", "image/png", "image/webp"];
+const MAX_PHOTOS = 10;
+const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
 
 export default function ListingForm() {
   const router = useRouter();
@@ -13,6 +17,16 @@ export default function ListingForm() {
   const [error, setError] = useState("");
   const [needsSellerName, setNeedsSellerName] = useState(false);
   const [sellerName, setSellerName] = useState("");
+  const [photos, setPhotos] = useState<File[]>([]);
+  const [photoError, setPhotoError] = useState("");
+  const previews = useMemo(
+    () => photos.map((file) => ({ name: file.name, url: URL.createObjectURL(file) })),
+    [photos],
+  );
+
+  useEffect(() => () => {
+    for (const preview of previews) URL.revokeObjectURL(preview.url);
+  }, [previews]);
 
   useEffect(() => {
     let active = true;
@@ -34,6 +48,29 @@ export default function ListingForm() {
     return () => { active = false; };
   }, []);
 
+  function addPhotos(event: ChangeEvent<HTMLInputElement>) {
+    const selected = Array.from(event.target.files ?? []);
+    event.target.value = "";
+    if (!selected.length) return;
+    const invalid = selected.find((file) => !PHOTO_TYPES.includes(file.type) || file.size > MAX_PHOTO_BYTES);
+    if (invalid) {
+      setPhotoError(`${invalid.name} is not a JPEG, PNG or WebP under 5 MB.`);
+      return;
+    }
+    const room = MAX_PHOTOS - photos.length;
+    if (room <= 0) {
+      setPhotoError("You can attach up to 10 photos. Remove one before adding more.");
+      return;
+    }
+    setPhotoError(selected.length > room ? `Only the first ${room} photo${room === 1 ? "" : "s"} were added; the limit is 10.` : "");
+    setPhotos((current) => [...current, ...selected.slice(0, room)]);
+  }
+
+  function removePhoto(index: number) {
+    setPhotoError("");
+    setPhotos((current) => current.filter((_, fileIndex) => fileIndex !== index));
+  }
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
@@ -42,10 +79,9 @@ export default function ListingForm() {
     const cleanupPaths: string[] = [];
     try {
       const formData = new FormData(event.currentTarget);
-      const files = formData.getAll("images").filter((value): value is File => value instanceof File && value.size > 0);
-      if (files.length < 1 || files.length > 10) throw new Error("Upload between 1 and 10 listing photos.");
-      for (const file of files) {
-        if (!["image/jpeg", "image/png", "image/webp"].includes(file.type) || file.size > 5 * 1024 * 1024) {
+      if (photos.length < 1 || photos.length > MAX_PHOTOS) throw new Error("Upload between 1 and 10 listing photos.");
+      for (const file of photos) {
+        if (!PHOTO_TYPES.includes(file.type) || file.size > MAX_PHOTO_BYTES) {
           throw new Error("Photos must be JPEG, PNG or WebP and no larger than 5 MB each.");
         }
       }
@@ -68,7 +104,7 @@ export default function ListingForm() {
       }
 
       const uploaded: string[] = [];
-      for (const file of files) {
+      for (const file of photos) {
         const signResponse = await fetch("/api/uploads/sign", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -182,10 +218,44 @@ export default function ListingForm() {
           <span className="mt-1 block text-xs font-normal text-text-secondary">Buyers see this name. Use your real name or the name you sell under.</span>
         </label>
       )}
-      <label className="block text-sm font-medium">Your photos
-        <input name="images" type="file" accept="image/jpeg,image/png,image/webp" multiple required className={`${fieldClass} file:mr-3 file:rounded-full file:border-0 file:bg-surface file:px-3 file:py-2`} />
+      <div className="text-sm font-medium">
+        <span>Your photos</span>
+        <div className="mt-1 rounded-xl border border-border bg-background px-4 py-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <input id="listing-photos" type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={addPhotos} className="sr-only" />
+            <label htmlFor="listing-photos" className="cursor-pointer rounded-full bg-surface px-4 py-2 text-sm font-semibold text-text-primary">Add photos</label>
+            <span className="text-xs font-normal text-text-secondary">
+              {photos.length ? `${photos.length} of ${MAX_PHOTOS} selected` : "No photos selected yet"}
+            </span>
+          </div>
+          {previews.length > 0 && (
+            <ul className="mt-3 grid grid-cols-4 gap-2 sm:grid-cols-5">
+              {previews.map((preview, index) => (
+                <li key={preview.url} className="relative">
+                  <Image
+                    src={preview.url}
+                    alt={`Photo ${index + 1}: ${preview.name}`}
+                    width={120}
+                    height={120}
+                    unoptimized
+                    className="aspect-square w-full rounded-lg border border-border object-cover"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => removePhoto(index)}
+                    aria-label={`Remove photo ${index + 1}`}
+                    className="absolute -right-1 -top-1 flex h-6 w-6 items-center justify-center rounded-full bg-danger text-xs font-bold text-white"
+                  >
+                    ×
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          {photoError && <p role="alert" className="mt-2 text-xs font-normal text-danger">{photoError}</p>}
+        </div>
         <span className="mt-1 block text-xs font-normal text-text-secondary">Upload 1–10 photos you took of this item. JPEG, PNG or WebP; up to 5 MB each. Images are re-encoded to WebP and metadata is stripped.</span>
-      </label>
+      </div>
       <label className="block text-sm font-medium">Seller notes
         <textarea name="seller_notes" rows={4} maxLength={4000} className={fieldClass} placeholder="Describe the device honestly, including any faults or included accessories." />
         <span className="mt-1 block text-xs font-normal text-text-secondary">Seller notes are displayed on your listing but are not used in search.</span>

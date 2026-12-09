@@ -108,6 +108,7 @@ const FIXTURE_LAYOUTS = [
   (shape: string) => `<rect x="174" y="24" width="118" height="176" rx="18" fill="${shape}"/><circle cx="96" cy="82" r="44" fill="#ffffff"/><path d="M28 190 L84 126 L148 190 Z" fill="${shape}"/>`,
   (shape: string) => `<rect x="40" y="128" width="240" height="76" rx="14" fill="${shape}"/><circle cx="70" cy="60" r="36" fill="#ffffff"/><path d="M200 76 L244 30 L292 76 Z" fill="${shape}"/>`,
   (shape: string) => `<circle cx="150" cy="110" r="64" fill="#ffffff"/><rect x="258" y="40" width="24" height="160" rx="12" fill="${shape}"/><path d="M60 210 L110 150 L160 210 Z" fill="${shape}"/>`,
+  (shape: string) => `<circle cx="250" cy="120" r="52" fill="#ffffff"/><rect x="20" y="30" width="56" height="180" rx="10" fill="${shape}"/><path d="M96 96 L156 36 L216 96 Z" fill="${shape}"/>`,
 ] as const;
 
 async function createFixtureImage(directory: string, name: string, background: string, shape: string, layout: number): Promise<string> {
@@ -326,6 +327,7 @@ test("local browser journey publishes, discovers, messages, reports, moderates, 
     const unverified = await createPersona("unverified");
 
     const motorolaImage = await createFixtureImage(tempDirectory, "motorola", "#2f5e83", "#ed9b40", 0);
+    const motorolaDetailImage = await createFixtureImage(tempDirectory, "motorola-detail", "#1d3b4f", "#f4f1de", 4);
     const samsungImage = await createFixtureImage(tempDirectory, "samsung", "#476c54", "#d95763", 1);
     const oneplusImage = await createFixtureImage(tempDirectory, "oneplus", "#5b4b8a", "#8fd14f", 2);
     const motorolaTitle = "Motorola Edge 2022 8 GB RAM 128 GB";
@@ -345,7 +347,8 @@ test("local browser journey publishes, discovers, messages, reports, moderates, 
     await seller.page.getByLabel("Area").fill("Phase 7 QA fixture");
     await seller.page.getByLabel("PTA status").selectOption("Unknown");
     await seller.page.getByLabel("Seller notes").fill(sellerNotes);
-    await seller.page.locator('input[type="file"]').setInputFiles(motorolaImage);
+    await seller.page.locator('input[type="file"]').setInputFiles([motorolaImage, motorolaDetailImage]);
+    await check(seller.page.getByText("2 of 10 selected", { exact: true })).toBeVisible();
     await seller.page.getByRole("button", { name: "Publish listing" }).click();
     await check(seller.page).toHaveURL(/\/seller\/listings\?submitted=1$/);
     await check(seller.page.getByText("Your listing was submitted successfully.")).toBeVisible();
@@ -364,8 +367,8 @@ test("local browser journey publishes, discovers, messages, reports, moderates, 
     check(motorolaListing.seller_id).toBe(seller.id);
     check(motorolaListing.title).toBe(motorolaTitle);
     check(motorolaListing.status).toBe("active");
-    check(motorolaPaths).toHaveLength(1);
-    check(motorolaPaths[0].startsWith(`${seller.id}/`)).toBe(true);
+    check(motorolaPaths).toHaveLength(2);
+    check(motorolaPaths.every((path) => path.startsWith(`${seller.id}/`))).toBe(true);
 
     const sqlListing = runLocalSql(databaseUrl, `
       select id::text, seller_id::text, title, status, array_to_string(images, ',')
@@ -378,17 +381,18 @@ test("local browser journey publishes, discovers, messages, reports, moderates, 
     check(sqlSellerId).toBe(seller.id);
     check(sqlTitle).toBe(motorolaTitle);
     check(sqlStatus).toBe("active");
-    check(sqlImagePath).toBe(motorolaPaths[0]);
+    check(sqlImagePath.split(",")).toEqual(motorolaPaths);
     const imageEvidence = runLocalSql(databaseUrl, `
       select
         (select count(*) from storage.objects
-          where bucket_id = 'listing-images' and name = ${sqlLiteral(motorolaPaths[0])}),
+          where bucket_id = 'listing-images'
+            and name in (${sqlLiteral(motorolaPaths[0])}, ${sqlLiteral(motorolaPaths[1])})),
         (select count(*) from public.listing_image_fingerprints
           where owner_id = ${sqlLiteral(seller.id)}
-            and storage_path = ${sqlLiteral(motorolaPaths[0])}
+            and storage_path in (${sqlLiteral(motorolaPaths[0])}, ${sqlLiteral(motorolaPaths[1])})
             and listing_id = ${sqlLiteral(motorolaListing.id)});
     `);
-    check(imageEvidence).toBe("1\t1");
+    check(imageEvidence).toBe("2\t2");
 
     const samsungBytes = await readFile(samsungImage);
     const signResponse = await seller.page.request.post("/api/uploads/sign", {

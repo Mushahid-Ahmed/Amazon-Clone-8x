@@ -827,3 +827,15 @@ each fixture now uses its own shape layout, measured 19–34 bits apart while
 the byte-identical duplicate probe still parks for a human. A general profile
 page and email notifications for sellers remain absent. Launch readiness is
 not claimed.
+
+Photo selection on `/sell` now accumulates. The native file input already
+accepted `multiple`, but every pick replaced the previous selection, so
+attaching several photos depended on one multi-select gesture in the file
+dialog and easily looked like a one-photo limit. The form keeps the chosen
+files in state instead: "Add photos" appends up to ten in separate picks,
+shows thumbnails with per-photo remove buttons and a "2 of 10 selected"
+counter, and names any file that is not a JPEG, PNG or WebP under 5 MB.
+Publishing uploads every attached photo; the local browser journey now
+uploads two photos through the form, checks the counter, and verifies both
+stored objects, both fingerprint rows and the listing's two-entry image
+array.
