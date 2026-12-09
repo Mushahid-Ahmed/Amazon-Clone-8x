@@ -190,10 +190,10 @@ export default function ListingForm() {
         <textarea name="seller_notes" rows={4} maxLength={4000} className={fieldClass} placeholder="Describe the device honestly, including any faults or included accessories." />
         <span className="mt-1 block text-xs font-normal text-text-secondary">Seller notes are displayed on your listing but are not used in search.</span>
       </label>
-      <p className="rounded-xl bg-surface p-4 text-sm text-text-secondary">After submission your listing is held for review. Do not share full IMEI numbers or sensitive personal information.</p>
+      <p className="rounded-xl bg-surface p-4 text-sm text-text-secondary">Listings are checked automatically. Clean listings go live right away; photos that match a listing already on TechDrop are held for manual review. Do not share full IMEI numbers, phone numbers, emails or links.</p>
       {error && <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm text-danger">{error}</p>}
       <button type="submit" disabled={busy} className="rounded-full bg-accent px-6 py-3 font-semibold text-white disabled:opacity-60">
-        {busy ? "Submitting…" : "Submit listing for review"}
+        {busy ? "Publishing…" : "Publish listing"}
       </button>
     </form>
   );

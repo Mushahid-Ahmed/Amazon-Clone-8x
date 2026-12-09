@@ -168,8 +168,8 @@ async function createListing(
     },
   });
   expect(response.status()).toBe(201);
-  const result = await response.json() as { listing: { id: string } };
-  return { id: result.listing.id, imagePath: image.path, stagedPath: image.stagedPath };
+  const result = await response.json() as { listing: { id: string; status: string } };
+  return { id: result.listing.id, status: result.listing.status, imagePath: image.path, stagedPath: image.stagedPath };
 }
 
 test("staging proves listing, search, RLS, messaging, reporting and moderation paths", async () => {
@@ -228,7 +228,7 @@ test("staging proves listing, search, RLS, messaging, reporting and moderation p
   const authConfig: AuthClientConfig = { url: supabaseUrl, anonKey, baseURL };
   const users: StagingUser[] = [];
   const localUserIds: string[] = [];
-  const listings: { id: string; imagePath: string; stagedPath: string }[] = [];
+  const listings: { id: string; status: string; imagePath: string; stagedPath: string }[] = [];
   let conversationId: string | undefined;
   let buyerAccountBaseline: { id: string; status: string; sellerStatus: string | null } | undefined;
   let buyerBanAttempted = false;
@@ -364,13 +364,24 @@ test("staging proves listing, search, RLS, messaging, reporting and moderation p
       .toBe("EMAIL_NOT_VERIFIED");
 
     const ownListing = await createListing(buyer.context, "Edge 2022", { r: 210, g: 40, b: 40 }, cleanupImages);
+    expect(ownListing.status).toBe("active");
     listings.push(ownListing);
     const samsungListing = await createListing(seller.context, "Galaxy S8", { r: 40, g: 210, b: 40 }, cleanupImages);
+    expect(samsungListing.status).toBe("active");
     listings.push(samsungListing);
     const infinixListing = await createListing(buyer.context, "Hot 30", { r: 40, g: 40, b: 210 }, cleanupImages);
+    expect(infinixListing.status).toBe("active");
     listings.push(infinixListing);
     const draftListing = await createListing(seller.context, "Galaxy S9", { r: 210, g: 210, b: 40 }, cleanupImages);
+    expect(draftListing.status).toBe("active");
     listings.push(draftListing);
+    const heldListing = await createListing(seller.context, "C3 Probe", { r: 210, g: 40, b: 40 }, cleanupImages);
+    expect(heldListing.status).toBe("pending_review");
+    listings.push(heldListing);
+    const { data: heldRow, error: heldError } = await service.from("listings")
+      .select("requires_manual_review").eq("id", heldListing.id).single();
+    expect(heldError).toBeNull();
+    expect(heldRow?.requires_manual_review).toBe(true);
     const { error: draftError } = await service.from("listings")
       .update({ status: "draft" }).eq("id", draftListing.id);
     expect(draftError).toBeNull();
@@ -461,24 +472,21 @@ test("staging proves listing, search, RLS, messaging, reporting and moderation p
     expect(otherOwnerRead.status()).toBe(404);
 
     const nonAdminAction = await seller.context.post("/api/admin/actions", {
-      data: { action: "approve_listing", target_id: ownListing.id, reason: "Staging access-control positive control." },
+      data: { action: "approve_listing", target_id: heldListing.id, reason: "Staging access-control positive control." },
     });
     expect(nonAdminAction.status()).toBe(403);
 
-    const publishedListings = listings.filter(({ id }) => id !== draftListing.id);
-    for (const listing of publishedListings) {
-      const approval = await admin.context.post("/api/admin/actions", {
-        data: { action: "approve_listing", target_id: listing.id, reason: "Staging-only acceptance run." },
-      });
-      expect(approval.status()).toBe(200);
-    }
+    const approval = await admin.context.post("/api/admin/actions", {
+      data: { action: "approve_listing", target_id: heldListing.id, reason: "Staging-only acceptance run." },
+    });
+    expect(approval.status()).toBe(200);
 
     const { data: actionRows, error: actionError } = await service.from("moderation_actions")
       .select("id,target_id,action,reason")
-      .in("target_id", publishedListings.map(({ id }) => id))
+      .eq("target_id", heldListing.id)
       .eq("action", "approve_listing");
     expect(actionError).toBeNull();
-    expect(actionRows).toHaveLength(publishedListings.length);
+    expect(actionRows).toHaveLength(1);
 
     const motorolaResponse = await buyer.context.get("/api/search?q=Motorola%20Edge%202022");
     expect(motorolaResponse.status()).toBe(200);

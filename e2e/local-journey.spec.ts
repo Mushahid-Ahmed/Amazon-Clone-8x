@@ -336,7 +336,7 @@ test("local browser journey publishes, discovers, messages, reports, moderates, 
     await seller.page.getByLabel("PTA status").selectOption("Unknown");
     await seller.page.getByLabel("Seller notes").fill(sellerNotes);
     await seller.page.locator('input[type="file"]').setInputFiles(motorolaImage);
-    await seller.page.getByRole("button", { name: "Submit listing for review" }).click();
+    await seller.page.getByRole("button", { name: "Publish listing" }).click();
     await check(seller.page).toHaveURL(/\/seller\/listings\?submitted=1$/);
     await check(seller.page.getByText("Your listing was submitted successfully.")).toBeVisible();
     await check(seller.page.getByRole("heading", { name: motorolaTitle })).toBeVisible();
@@ -353,7 +353,7 @@ test("local browser journey publishes, discovers, messages, reports, moderates, 
     storageObjects.push(...motorolaPaths.map((path) => ({ bucket: "listing-images" as const, path })));
     check(motorolaListing.seller_id).toBe(seller.id);
     check(motorolaListing.title).toBe(motorolaTitle);
-    check(motorolaListing.status).toBe("pending_review");
+    check(motorolaListing.status).toBe("active");
     check(motorolaPaths).toHaveLength(1);
     check(motorolaPaths[0].startsWith(`${seller.id}/`)).toBe(true);
 
@@ -367,7 +367,7 @@ test("local browser journey publishes, discovers, messages, reports, moderates, 
     check(sqlListingId).toBe(motorolaListing.id);
     check(sqlSellerId).toBe(seller.id);
     check(sqlTitle).toBe(motorolaTitle);
-    check(sqlStatus).toBe("pending_review");
+    check(sqlStatus).toBe("active");
     check(sqlImagePath).toBe(motorolaPaths[0]);
     const imageEvidence = runLocalSql(databaseUrl, `
       select
@@ -430,7 +430,7 @@ test("local browser journey publishes, discovers, messages, reports, moderates, 
     }
     storageObjects.push(...(samsungRows[0].images ?? []).map((path) => ({ bucket: "listing-images" as const, path })));
     check(samsungRows[0].seller_id).toBe(seller.id);
-    check(samsungRows[0].status).toBe("pending_review");
+    check(samsungRows[0].status).toBe("active");
 
     const oneplusBytes = await readFile(oneplusImage);
     const oneplusSign = await seller.page.request.post("/api/uploads/sign", {
@@ -481,11 +481,106 @@ test("local browser journey publishes, discovers, messages, reports, moderates, 
     }
     storageObjects.push(...(oneplusRows[0].images ?? []).map((path: string) => ({ bucket: "listing-images" as const, path })));
     check(oneplusRows[0].seller_id).toBe(seller.id);
-    check(oneplusRows[0].status).toBe("pending_review");
+    check(oneplusRows[0].status).toBe("active");
+
+    // Reusing an existing photo must park the listing for a human instead of
+    // publishing it automatically.
+    const duplicateBytes = await readFile(motorolaImage);
+    const duplicateSign = await seller.page.request.post("/api/uploads/sign", {
+      data: { content_type: "image/jpeg", size: duplicateBytes.byteLength },
+    });
+    check(duplicateSign.status()).toBe(200);
+    const duplicateSigned = await duplicateSign.json() as { path: string; upload_url: string };
+    storageObjects.push({ bucket: "listing-uploads", path: duplicateSigned.path });
+    const duplicateTransfer = await fetch(duplicateSigned.upload_url, {
+      method: "PUT",
+      headers: { "Content-Type": "image/jpeg", "x-upsert": "false" },
+      body: duplicateBytes,
+    });
+    check(duplicateTransfer.ok).toBe(true);
+    const duplicateFinalize = await seller.page.request.post("/api/uploads/finalize", {
+      data: { path: duplicateSigned.path },
+    });
+    check(duplicateFinalize.status()).toBe(200);
+    const duplicateFinalized = await duplicateFinalize.json() as { path: string };
+    storageObjects.push({ bucket: "listing-images", path: duplicateFinalized.path });
+    const duplicateTitle = "Motorola Edge Duplicate Probe";
+    const duplicateNotes = `Duplicate photo probe ${randomUUID()}`;
+    const duplicateCreate = await seller.page.request.post("/api/listings", {
+      data: {
+        brand: "Motorola",
+        model: "Edge Duplicate Probe",
+        category: "Phones",
+        subcategory: "Smartphone",
+        condition: "Good",
+        price_pkr: 315000,
+        city: "Karachi",
+        area: "Phase 7 QA fixture",
+        pta_status: "Unknown",
+        imei_last_four: "",
+        seller_notes: duplicateNotes,
+        images: [duplicateFinalized.path],
+      },
+    });
+    check(duplicateCreate.status()).toBe(201);
+    const duplicateResult = await duplicateCreate.json() as { listing: { id: string; status: string } };
+    fixtureListingIds.push(duplicateResult.listing.id);
+    check(duplicateResult.listing.status).toBe("pending_review");
+    check(runLocalSql(databaseUrl, `
+      select status || '|' || case when requires_manual_review then 'flagged' else 'clear' end
+      from public.listings where id = ${sqlLiteral(duplicateResult.listing.id)};
+    `)).toBe("pending_review|flagged");
+
+    // A listing that advertises off-platform contact details is refused before
+    // it is ever created.
+    const rejectedBytes = await readFile(motorolaImage);
+    const rejectedSign = await seller.page.request.post("/api/uploads/sign", {
+      data: { content_type: "image/jpeg", size: rejectedBytes.byteLength },
+    });
+    check(rejectedSign.status()).toBe(200);
+    const rejectedSigned = await rejectedSign.json() as { path: string; upload_url: string };
+    storageObjects.push({ bucket: "listing-uploads", path: rejectedSigned.path });
+    const rejectedTransfer = await fetch(rejectedSigned.upload_url, {
+      method: "PUT",
+      headers: { "Content-Type": "image/jpeg", "x-upsert": "false" },
+      body: rejectedBytes,
+    });
+    check(rejectedTransfer.ok).toBe(true);
+    const rejectedFinalize = await seller.page.request.post("/api/uploads/finalize", {
+      data: { path: rejectedSigned.path },
+    });
+    check(rejectedFinalize.status()).toBe(200);
+    const rejectedFinalized = await rejectedFinalize.json() as { path: string };
+    const rejectedNotes = `Message me on WhatsApp 03001234567 about this device ${randomUUID()}`;
+    const rejectedCreate = await seller.page.request.post("/api/listings", {
+      data: {
+        brand: "Motorola",
+        model: "Edge 2022",
+        category: "Phones",
+        subcategory: "Smartphone",
+        condition: "Good",
+        price_pkr: 315000,
+        city: "Karachi",
+        area: "Phase 7 QA fixture",
+        pta_status: "Unknown",
+        imei_last_four: "",
+        seller_notes: rejectedNotes,
+        images: [rejectedFinalized.path],
+      },
+    });
+    check(rejectedCreate.status()).toBe(422);
+    const rejectedBody = await rejectedCreate.json() as { error?: { code?: string; message?: string } };
+    check(rejectedBody.error?.code).toBe("AUTO_REVIEW_REJECTED");
+    check((rejectedBody.error?.message ?? "").includes("phone numbers")).toBe(true);
+    check(runLocalSql(databaseUrl, `
+      select count(*) from public.listings where seller_notes = ${sqlLiteral(rejectedNotes)};
+    `)).toBe("0");
+    const rejectedArtifact = await service.storage.from("listing-images").download(rejectedFinalized.path);
+    check(rejectedArtifact.error).not.toBeNull();
 
     await admin.page.goto("/admin");
     check(admin.page.getByRole("heading", { name: "Trust and safety" })).toBeVisible();
-    const approveListing = async (title: string, listingId: string) => {
+    const approveListing = async (title: string, listingId: string, expectedCount = "1") => {
       const pendingCard = admin.page.locator("article").filter({ hasText: title });
       await check(pendingCard).toHaveCount(1);
       await pendingCard.getByRole("button", { name: "Approve listing" })
@@ -501,11 +596,15 @@ test("local browser journey publishes, discovers, messages, reports, moderates, 
           and target_id = ${sqlLiteral(listingId)}
           and action = 'approve_listing';
       `);
-      check(actionCount).toBe("1");
+      check(actionCount).toBe(expectedCount);
     };
-    await approveListing(motorolaTitle, motorolaListing.id);
-    await approveListing(samsungTitle, samsungResult.listing.id);
-    await approveListing(oneplusTitle, oneplusResult.listing.id);
+    await approveListing(duplicateTitle, duplicateResult.listing.id);
+    check(runLocalSql(databaseUrl, `
+      select status from public.listings where id = ${sqlLiteral(duplicateResult.listing.id)};
+    `)).toBe("active");
+    runLocalSql(databaseUrl, `
+      update public.listings set status = 'removed' where id = ${sqlLiteral(duplicateResult.listing.id)};
+    `);
     const activeStatus = runLocalSql(databaseUrl, `
       select count(*) from public.listings
       where id = any(${sqlUuidArray([motorolaListing.id, samsungResult.listing.id, oneplusResult.listing.id])})
@@ -556,14 +655,6 @@ test("local browser journey publishes, discovers, messages, reports, moderates, 
     const seller2Listing = await seller2Create.json() as { listing: { id: string; title: string } };
     fixtureListingIds.push(seller2Listing.listing.id);
     check(seller2Listing.listing.title).toBe(seller2Title);
-    const approveSeller2 = await admin.page.request.post("/api/admin/actions", {
-      data: {
-        action: "approve_listing",
-        target_id: seller2Listing.listing.id,
-        reason: `Local suspension fixture approval ${randomUUID()}`,
-      },
-    });
-    check(approveSeller2.status()).toBe(200);
     check(runLocalSql(databaseUrl, `
       select status from public.listings where id = ${sqlLiteral(seller2Listing.listing.id)};
     `)).toBe("active");
@@ -1213,7 +1304,7 @@ test("local browser journey publishes, discovers, messages, reports, moderates, 
         and target_type = 'listing'
         and target_id = ${sqlLiteral(samsungResult.listing.id)}
         and action = 'approve_listing';
-    `)).toBe("2");
+    `)).toBe("1");
 
     const filterForm = buyer.page.locator("form").filter({ has: buyer.page.getByLabel("Max PKR") });
     await buyer.page.goto("/search");

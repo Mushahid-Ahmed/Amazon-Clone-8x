@@ -1,6 +1,8 @@
 import { z } from "zod";
 import { isSubcategoryForCategory, LISTING_CATEGORIES, CONDITIONS, PTA_STATUSES, PAKISTAN_CITIES } from "../../../lib/marketplace";
+import { evaluateListingReview } from "../../../lib/review/auto-review";
 import { ApiError, ok, parseBody, rateLimitIp, withApi } from "../../../lib/server/http";
+import { createSupabaseAdminClient } from "../../../lib/supabase/admin";
 import { requireVerifiedUser } from "../../../lib/supabase/auth";
 import { hasSupabaseConfig } from "../../../lib/supabase/server";
 import { searchMarketplace } from "../../../lib/structured-search";
@@ -80,6 +82,18 @@ export const POST = withApi(async (request) => {
   }
 
   const title = `${listing.brand} ${listing.model}${listing.variant ? ` ${listing.variant}` : ""}`;
+  const review = evaluateListingReview({ title, seller_notes: listing.seller_notes, area: listing.area });
+  if (review.decision === "reject") {
+    if (process.env.SUPABASE_SERVICE_ROLE_KEY) {
+      const admin = createSupabaseAdminClient();
+      const { error: imageError } = await admin.storage.from("listing-images").remove(listing.images);
+      if (imageError) console.error("[listings] auto-review image cleanup failed:", imageError.message);
+      const { error: fingerprintError } = await admin.from("listing_image_fingerprints").delete().in("storage_path", listing.images);
+      if (fingerprintError) console.error("[listings] auto-review fingerprint cleanup failed:", fingerprintError.message);
+    }
+    throw new ApiError(422, "AUTO_REVIEW_REJECTED", review.message);
+  }
+
   const { data, error } = await supabase
     .from("listings")
     .insert({
@@ -109,5 +123,30 @@ export const POST = withApi(async (request) => {
     if (cleanupError) console.error("[listings] image cleanup failed:", cleanupError.message);
     throw new ApiError(400, "LISTING_CREATE_FAILED", "The listing could not be saved. Check the listing details and try again.");
   }
-  return ok({ listing: data }, { status: 201 });
+
+  // The duplicate-photo trigger updates the row after the insert returns, so
+  // re-read the flag before deciding. Anything unflagged publishes immediately,
+  // like an admin approval would.
+  let published = data.status;
+  const { data: stored, error: readBackError } = await supabase
+    .from("listings")
+    .select("requires_manual_review")
+    .eq("id", data.id)
+    .maybeSingle();
+  if (readBackError) console.error("[listings] review flag read failed:", readBackError.code, readBackError.message);
+  if (!readBackError && stored && !stored.requires_manual_review && process.env.SUPABASE_SERVICE_ROLE_KEY) {
+    const now = new Date();
+    const { error: publishError } = await createSupabaseAdminClient()
+      .from("listings")
+      .update({
+        status: "active",
+        expires_at: new Date(now.getTime() + 30 * 24 * 60 * 60_000).toISOString(),
+        updated_at: now.toISOString(),
+      })
+      .eq("id", data.id);
+    if (publishError) console.error("[listings] instant publish failed:", publishError.code, publishError.message);
+    else published = "active";
+  }
+
+  return ok({ listing: { id: data.id, status: published, title: data.title } }, { status: 201 });
 });
