@@ -803,8 +803,8 @@ test("local browser journey publishes, discovers, messages, reports, moderates, 
     check(product.offers.price).toBe(315000);
     check(product.offers.availability).toBe("https://schema.org/InStock");
     check(product.offers.itemCondition).toBe("https://schema.org/UsedCondition");
-    check(product.image).toHaveLength(1);
-    check(product.image[0]!.startsWith(`${localSupabaseUrl}/storage/v1/object/public/listing-images/`)).toBe(true);
+    check(product.image).toHaveLength(2);
+    check(product.image.every((image) => image.startsWith(`${localSupabaseUrl}/storage/v1/object/public/listing-images/`))).toBe(true);
     const motorolaCreatedEpoch = runLocalSql(databaseUrl, `
       select floor(extract(epoch from created_at))::bigint
       from public.listings where id = ${sqlLiteral(motorolaListing.id)};
