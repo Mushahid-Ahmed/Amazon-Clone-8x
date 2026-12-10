@@ -12,22 +12,17 @@ export async function requireVerifiedUser() {
   if (!user.email_confirmed_at) {
     throw new ApiError(403, "EMAIL_NOT_VERIFIED", "Confirm your email address before publishing listings.");
   }
-  const { data: profile, error: profileError } = await supabase
-    .from("profiles")
-    .select("account_status")
-    .eq("id", user.id)
-    .maybeSingle();
-  if (profileError) throw new ApiError(502, "ACCOUNT_STATUS_UNAVAILABLE", "Could not verify account access.");
+  const [profileResult, sellerProfileResult] = await Promise.all([
+    supabase.from("profiles").select("account_status").eq("id", user.id).maybeSingle(),
+    supabase.from("seller_profiles").select("status").eq("user_id", user.id).maybeSingle(),
+  ]);
+  if (profileResult.error) throw new ApiError(502, "ACCOUNT_STATUS_UNAVAILABLE", "Could not verify account access.");
+  const profile = profileResult.data;
   if (!profile || profile.account_status !== "active") {
     throw new ApiError(403, "ACCOUNT_SUSPENDED", "This account cannot publish or manage listing images.");
   }
-  const { data: sellerProfile, error: sellerProfileError } = await supabase
-    .from("seller_profiles")
-    .select("status")
-    .eq("user_id", user.id)
-    .maybeSingle();
-  if (sellerProfileError) throw new ApiError(502, "SELLER_STATUS_UNAVAILABLE", "Could not verify seller access.");
-  if (sellerProfile?.status === "suspended") {
+  if (sellerProfileResult.error) throw new ApiError(502, "SELLER_STATUS_UNAVAILABLE", "Could not verify seller access.");
+  if (sellerProfileResult.data?.status === "suspended") {
     throw new ApiError(403, "ACCOUNT_SUSPENDED", "This account cannot publish or manage listing images.");
   }
   return { supabase, user };

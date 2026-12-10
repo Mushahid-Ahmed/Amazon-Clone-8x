@@ -839,3 +839,15 @@ Publishing uploads every attached photo; the local browser journey now
 uploads two photos through the form, checks the counter, and verifies both
 stored objects, both fingerprint rows and the listing's two-entry image
 array.
+
+Navigation to Messages, Saved searches and My listings felt like three to
+four seconds because every server render paid several sequential Supabase
+round trips from Vercel's `iad1` functions while the database runs in
+`ap-southeast-1` (Singapore). The functions now deploy to `sin1` beside the
+database (`vercel.json`), the seller-access check fetches the profile and
+seller-profile rows in one `Promise.all` instead of two chained queries, and
+the session route asks for the admin flag and display name concurrently.
+Account pages also render an instant skeleton (`loading.tsx` for `/messages`,
+`/searches`, `/seller/listings`), and the client router keeps dynamic pages
+for 30 seconds so switching back to a recently viewed page paints
+immediately (`experimental.staleTimes.dynamic`).

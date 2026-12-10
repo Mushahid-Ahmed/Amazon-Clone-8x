@@ -13,6 +13,11 @@ const isLocalSupabaseTest = process.env.TEST_TARGET === "local"
   && supabaseOrigin.port === "54321";
 
 const config: NextConfig = {
+  experimental: {
+    staleTimes: {
+      dynamic: 30,
+    },
+  },
   images: {
     dangerouslyAllowLocalIP: isLocalSupabaseTest,
     remotePatterns: supabaseOrigin
