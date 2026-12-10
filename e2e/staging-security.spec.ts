@@ -8,6 +8,13 @@ import { expect, request as playwrightRequest, test, type APIRequestContext } fr
 import sharp from "sharp";
 import { parseSearchQuery, type SearchAliases } from "../lib/search-parser";
 
+// The listing review rejects runs of ten or more digits as contact details, and
+// a raw UUID occasionally contains such a run in its last group. Map digits to
+// letters so fixture notes stay unique without tripping the guard.
+function fixtureId(): string {
+  return randomUUID().replace(/\d/g, (digit) => "ghijklmnop"[Number(digit)]);
+}
+
 type Credentials = { email: string; password: string };
 type StagingUser = { context: APIRequestContext; user: User };
 type AuthClientConfig = { url: string; anonKey: string; baseURL: string };
@@ -184,7 +191,7 @@ async function createListing(
       area: "Staging test area",
       pta_status: "Unknown",
       imei_last_four: "",
-      seller_notes: `Staging-only temporary fixture ${randomUUID()}`,
+      seller_notes: `Staging-only temporary fixture ${fixtureId()}`,
       images: [image.path],
     },
   });

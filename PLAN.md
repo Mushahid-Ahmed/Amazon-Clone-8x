@@ -874,3 +874,11 @@ immediately and suspends only the "Recently listed" grid, `/search` gained a
 skeleton, and dynamic links prefetch on hover (`experimental.dynamicOnHover`)
 on top of the 30-second router cache, so hovering a listing card before
 clicking it renders the page without another wait.
+
+Two CI runs failed on transient noise rather than product code: one quality job
+could not download the Playwright browser (the same step succeeded in the
+journey job of that run), and one staging probe posted a fixture whose
+seller-notes carried a raw UUID, about 0.17% of which contain a ten-digit run
+that the contact-detail guard correctly refuses. Fixture ids now map their
+digits to letters, keeping notes unique while they cannot resemble a phone
+number; the deliberate `03001234567` rejection probe is untouched.

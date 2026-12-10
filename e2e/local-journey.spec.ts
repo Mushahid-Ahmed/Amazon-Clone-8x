@@ -6,6 +6,13 @@ import { join } from "node:path";
 import { createServerClient } from "@supabase/ssr";
 import { createClient } from "@supabase/supabase-js";
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
+
+// The listing review rejects runs of ten or more digits as contact details, and
+// a raw UUID occasionally contains such a run in its last group. Map digits to
+// letters so fixture notes stay unique without tripping the guard.
+function fixtureId(): string {
+  return randomUUID().replace(/\d/g, (digit) => "ghijklmnop"[Number(digit)]);
+}
 import sharp from "sharp";
 
 const isLocalTarget = process.env.TEST_TARGET === "local";
@@ -159,9 +166,9 @@ test("local browser journey publishes, discovers, messages, reports, moderates, 
   const reportIds: string[] = [];
   const cleanupFailures: string[] = [];
   const tempDirectory = await mkdtemp(join(tmpdir(), "techdrop-local-journey-"));
-  const sellerNotes = `Phase 7 browser journey ${randomUUID()}`;
-  const samsungNotes = `Phase 7 cross-brand fixture ${randomUUID()}`;
-  const oneplusNotes = `Phase 7 expiry fixture ${randomUUID()}`;
+  const sellerNotes = `Phase 7 browser journey ${fixtureId()}`;
+  const samsungNotes = `Phase 7 cross-brand fixture ${fixtureId()}`;
+  const oneplusNotes = `Phase 7 expiry fixture ${fixtureId()}`;
   const reportDetails = `Phase 7 UI report ${randomUUID().replace(/[0-9-]/g, "")}`;
   const buyerMessage = "Is this Motorola device available for inspection?";
   const sellerReply = "Yes, you can inspect it in person.";
@@ -519,7 +526,7 @@ test("local browser journey publishes, discovers, messages, reports, moderates, 
     const duplicateFinalized = await duplicateFinalize.json() as { path: string };
     storageObjects.push({ bucket: "listing-images", path: duplicateFinalized.path });
     const duplicateTitle = "Motorola Edge Duplicate Probe";
-    const duplicateNotes = `Duplicate photo probe ${randomUUID()}`;
+    const duplicateNotes = `Duplicate photo probe ${fixtureId()}`;
     const duplicateCreate = await seller.page.request.post("/api/listings", {
       data: {
         brand: "Motorola",
@@ -627,7 +634,7 @@ test("local browser journey publishes, discovers, messages, reports, moderates, 
     check(activeStatus).toBe("3");
 
     const seller2Image = await createFixtureImage(tempDirectory, "pixel", "#33475b", "#dfb45f", 3);
-    const seller2Notes = `Phase 7 suspension fixture ${randomUUID()}`;
+    const seller2Notes = `Phase 7 suspension fixture ${fixtureId()}`;
     const seller2Title = "Google Pixel 7 128 GB";
     const seller2Bytes = await readFile(seller2Image);
     const seller2Sign = await seller2.page.request.post("/api/uploads/sign", {
