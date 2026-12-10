@@ -12,7 +12,23 @@ function getSupabaseOrigin(): string {
   return url.origin;
 }
 
+const SIGNED_IN_ONLY_PREFIXES = ["/messages", "/searches"];
+
+function needsSession(pathname: string): boolean {
+  return SIGNED_IN_ONLY_PREFIXES.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
+}
+
+function hasSupabaseSessionCookie(request: NextRequest): boolean {
+  return request.cookies.getAll().some((cookie) => cookie.name.startsWith("sb-") && cookie.name.includes("-auth-token"));
+}
+
 export function proxy(request: NextRequest) {
+  if (needsSession(request.nextUrl.pathname) && !hasSupabaseSessionCookie(request)) {
+    const authUrl = request.nextUrl.clone();
+    authUrl.pathname = "/auth";
+    authUrl.search = "";
+    return NextResponse.redirect(authUrl);
+  }
   const nonce = randomBytes(18).toString("base64");
   const isDevelopment = process.env.NODE_ENV === "development";
   const isProduction = process.env.NODE_ENV === "production";

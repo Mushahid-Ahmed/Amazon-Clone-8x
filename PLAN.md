@@ -851,3 +851,10 @@ Account pages also render an instant skeleton (`loading.tsx` for `/messages`,
 `/searches`, `/seller/listings`), and the client router keeps dynamic pages
 for 30 seconds so switching back to a recently viewed page paints
 immediately (`experimental.staleTimes.dynamic`).
+
+The loading boundaries commit the response before the page's session check
+runs, so a guest request to `/messages` or `/searches` streamed a skeleton and
+redirected only after hydration. `proxy.ts` now redirects visitors without a
+Supabase auth cookie to `/auth` before rendering, restoring the immediate
+server redirect for guests while signed-in visitors still get the instant
+skeleton.
