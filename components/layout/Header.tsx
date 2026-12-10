@@ -1,3 +1,4 @@
+import Form from "next/form";
 import Link from "next/link";
 import SessionNav from "./SessionNav";
 
@@ -8,7 +9,7 @@ export default function Header() {
         <Link href="/" aria-label="TechDrop home" className="shrink-0 text-xl font-bold tracking-tight text-text-primary">
           Tech<span className="text-accent-secondary">Drop</span>
         </Link>
-        <form action="/search" className="order-3 flex w-full flex-1 items-center md:order-2 md:w-auto">
+        <Form action="/search" className="order-3 flex w-full flex-1 items-center md:order-2 md:w-auto">
           <label htmlFor="marketplace-search" className="sr-only">Search listings</label>
           <input
             id="marketplace-search"
@@ -19,7 +20,7 @@ export default function Header() {
           <button type="submit" className="rounded-r-full bg-accent px-5 py-2 text-sm font-semibold text-white">
             Search
           </button>
-        </form>
+        </Form>
         <nav aria-label="Main" className="order-2 ml-auto flex items-center gap-4 text-sm md:order-3">
           <Link href="/sell" className="font-semibold text-text-primary hover:underline">Sell</Link>
           <SessionNav />

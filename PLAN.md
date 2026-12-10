@@ -882,3 +882,7 @@ seller-notes carried a raw UUID, about 0.17% of which contain a ten-digit run
 that the contact-detail guard correctly refuses. Fixture ids now map their
 digits to letters, keeping notes unique while they cannot resemble a phone
 number; the deliberate `03001234567` rejection probe is untouched.
+
+The header search no longer reloads the document: it uses `next/form`, so
+submitting a query is a client-side navigation that keeps the shell mounted
+and shows the browse-page skeleton immediately, with the query URL unchanged.
