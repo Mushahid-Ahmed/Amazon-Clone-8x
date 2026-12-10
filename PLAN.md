@@ -858,3 +858,5 @@ redirected only after hydration. `proxy.ts` now redirects visitors without a
 Supabase auth cookie to `/auth` before rendering, restoring the immediate
 server redirect for guests while signed-in visitors still get the instant
 skeleton.
+
+A loading boundary above `/messages/[id]` also streamed that page, so a signed-in outsider opening someone else's conversation got a 200 document with the not-found UI instead of an HTTP 404. The inbox page and its skeleton now live in an `(inbox)` route group whose boundary covers only `/messages`, letting the thread page keep its real 404 response for participants and outsiders alike.

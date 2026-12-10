@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { isMissingSessionError } from "../../lib/supabase/auth";
-import { createSupabaseServerClient, hasSupabaseConfig } from "../../lib/supabase/server";
+import { isMissingSessionError } from "../../../lib/supabase/auth";
+import { createSupabaseServerClient, hasSupabaseConfig } from "../../../lib/supabase/server";
 
 export const metadata: Metadata = { title: "Messages", robots: { index: false, follow: false } };
 export const dynamic = "force-dynamic";
