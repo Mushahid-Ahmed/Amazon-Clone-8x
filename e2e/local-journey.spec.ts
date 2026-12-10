@@ -773,6 +773,16 @@ test("local browser journey publishes, discovers, messages, reports, moderates, 
     await publicPage.reload();
     await check(publicPage.locator("article").filter({ hasText: oneplusTitle }).getByText("Listed 3 days ago", { exact: true })).toBeVisible();
 
+    await publicPage.locator("#marketplace-search").click();
+    const recentSearches = publicPage.getByRole("region", { name: "Recent searches" });
+    await check(recentSearches).toBeVisible();
+    await check(recentSearches.getByRole("link", { name: "OnePlus Nord 3", exact: true })).toBeVisible();
+    await check(recentSearches.getByRole("link", { name: "Motorola Edge 2022", exact: true })).toBeVisible();
+    await check(recentSearches.getByRole("link", { name: "Samsung Galaxy S8", exact: true })).toBeVisible();
+    await recentSearches.getByRole("link", { name: "Motorola Edge 2022", exact: true }).click();
+    await check(publicPage).toHaveURL(new RegExp("/search\\?q=Motorola%20Edge%202022$"));
+    await check(publicPage.locator("article").filter({ hasText: motorolaTitle })).toBeVisible();
+
     const sitemapResponse = await outsider.page.request.get(`${localAppUrl}/sitemap.xml`);
     check(sitemapResponse.status()).toBe(200);
     const sitemapXml = await sitemapResponse.text();

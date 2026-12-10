@@ -886,3 +886,13 @@ number; the deliberate `03001234567` rejection probe is untouched.
 The header search no longer reloads the document: it uses `next/form`, so
 submitting a query is a client-side navigation that keeps the shell mounted
 and shows the browse-page skeleton immediately, with the query URL unchanged.
+
+Search now remembers recent queries. Every search that reaches `/search` with
+a text query is recorded in `localStorage` (newest first, case-insensitively
+deduplicated, capped at eight, control characters stripped) by a small client
+recorder, so the history survives closing the app and never leaves the device.
+The header search box is now a client component: focusing it lists those
+queries under the input, typing filters the list, clicking one runs it again,
+and each row can be removed or the whole history cleared. Unit tests pin the
+cleaning, dedupe and cap rules, and the browser journey focuses the header box
+and re-runs a stored query to prove the round trip.

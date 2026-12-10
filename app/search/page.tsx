@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import ListingCard from "../../components/marketplace/ListingCard";
+import RecordRecentSearch from "../../components/marketplace/RecordRecentSearch";
 import SaveSearchButton from "../../components/marketplace/SaveSearchButton";
 import {
   LISTING_CATEGORIES,
@@ -73,6 +74,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Searc
 
   return (
     <section className="mx-auto max-w-7xl px-6 py-12">
+      {query ? <RecordRecentSearch query={query} /> : null}
       <header className="mb-8">
         <h1 className="text-3xl font-bold tracking-tight text-text-primary">Browse tech listings</h1>
         <p className="mt-2 text-sm text-text-secondary">
