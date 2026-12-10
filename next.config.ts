@@ -17,6 +17,7 @@ const config: NextConfig = {
     staleTimes: {
       dynamic: 30,
     },
+    dynamicOnHover: true,
   },
   images: {
     dangerouslyAllowLocalIP: isLocalSupabaseTest,

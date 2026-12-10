@@ -22,15 +22,12 @@ export default async function ConversationPage({ params }: Props) {
   if (authError && !isMissingSessionError(authError)) throw new Error(`Could not check your session: ${authError.message}`);
   if (!user) redirect("/auth");
 
-  const { data: conversation, error: conversationError } = await supabase
-    .from("conversations")
-    .select("id,listing_id,listing_title,listing_city,status,buyer_id,seller_id")
-    .eq("id", id)
-    .maybeSingle();
-  if (conversationError) throw new Error(`Could not load this conversation: ${conversationError.message}`);
-  if (!conversation) notFound();
-  const [listing, messagesResult] = await Promise.all([
-    getActiveListing(conversation.listing_id),
+  const [conversationResult, messagesResult] = await Promise.all([
+    supabase
+      .from("conversations")
+      .select("id,listing_id,listing_title,listing_city,status,buyer_id,seller_id")
+      .eq("id", id)
+      .maybeSingle(),
     supabase
       .from("messages")
       .select("id,sender_id,body,created_at")
@@ -39,8 +36,12 @@ export default async function ConversationPage({ params }: Props) {
       .order("created_at", { ascending: false })
       .limit(100),
   ]);
+  const { data: conversation, error: conversationError } = conversationResult;
+  if (conversationError) throw new Error(`Could not load this conversation: ${conversationError.message}`);
+  if (!conversation) notFound();
   if (messagesResult.error) throw new Error(`Could not load messages: ${messagesResult.error.message}`);
   const messages = (messagesResult.data ?? []).slice().reverse();
+  const listing = await getActiveListing(conversation.listing_id);
 
   return (
     <section className="mx-auto max-w-3xl px-6 py-12">

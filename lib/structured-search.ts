@@ -88,12 +88,17 @@ export interface MarketplaceSearchResult {
 
 export type SearchOverrides = Partial<SearchFilters>;
 
+const SEARCH_ALIAS_CACHE_MS = 5 * 60_000;
+let searchAliasCache: { aliases: SearchAliases; expiresAt: number } | null = null;
+
 async function loadSearchAliases(): Promise<SearchAliases> {
+  if (searchAliasCache && searchAliasCache.expiresAt > Date.now()) return searchAliasCache.aliases;
   const supabase = createSupabasePublicServerClient();
   const { data, error } = await supabase.rpc("get_search_aliases");
   if (error) throw new Error(`Could not load search aliases: ${error.message}`);
   const aliases = searchAliasesSchema.safeParse(data);
   if (!aliases.success) throw new Error("Search aliases returned an invalid response.");
+  searchAliasCache = { aliases: aliases.data, expiresAt: Date.now() + SEARCH_ALIAS_CACHE_MS };
   return aliases.data;
 }
 

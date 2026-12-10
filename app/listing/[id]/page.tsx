@@ -54,12 +54,12 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function ListingPage({ params }: Props) {
   const { id } = await params;
-  const [listing, moreFromSeller, contactState] = await Promise.all([
-    getActiveListing(id),
-    getOtherActiveListings(id),
-    getListingContactState(id),
-  ]);
+  const listing = await getActiveListing(id);
   if (!listing) notFound();
+  const [moreFromSeller, contactState] = await Promise.all([
+    getOtherActiveListings(listing.seller_id, id),
+    getListingContactState(id, listing.seller_id),
+  ]);
 
   const shareUrl = listingUrl(id);
   const shareText = `${listing.title} · ${formatPkr(listing.price_pkr)} · ${listing.city} · ${shareUrl}`;

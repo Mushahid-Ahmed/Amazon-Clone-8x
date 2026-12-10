@@ -860,3 +860,17 @@ server redirect for guests while signed-in visitors still get the instant
 skeleton.
 
 A loading boundary above `/messages/[id]` also streamed that page, so a signed-in outsider opening someone else's conversation got a 200 document with the not-found UI instead of an HTTP 404. The inbox page and its skeleton now live in an `(inbox)` route group whose boundary covers only `/messages`, letting the thread page keep its real 404 response for participants and outsiders alike.
+
+A second pass cut the remaining sequential database waves on the detail pages.
+`getActiveListing` is memoised with React `cache`, so the listing page's
+metadata and body share one query instead of two, and the seller's other
+listings and the viewer's contact state no longer re-read the listing row:
+the seller id travels with the listing object. The conversation thread starts
+its messages query in parallel with the conversation lookup (row-level
+security still returns nothing to outsiders, so the 404 stands). Search
+aliases, identical on every request, are held in process for five minutes,
+so a search costs one RPC instead of two. The home page streams its hero
+immediately and suspends only the "Recently listed" grid, `/search` gained a
+skeleton, and dynamic links prefetch on hover (`experimental.dynamicOnHover`)
+on top of the 30-second router cache, so hovering a listing card before
+clicking it renders the page without another wait.
