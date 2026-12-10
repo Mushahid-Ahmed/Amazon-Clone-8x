@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
+import { cookies } from "next/headers";
 import Link from "next/link";
-import ListingCard from "../../components/marketplace/ListingCard";
 import RecordRecentSearch from "../../components/marketplace/RecordRecentSearch";
 import SaveSearchButton from "../../components/marketplace/SaveSearchButton";
+import SearchResults from "../../components/marketplace/SearchResults";
+import { RESULTS_VIEW_COOKIE, normalizeResultsView } from "../../lib/results-view";
 import {
   LISTING_CATEGORIES,
   LISTING_SUBCATEGORIES,
@@ -54,6 +56,7 @@ function pageHref(
 
 export default async function SearchPage({ searchParams }: { searchParams: SearchParams }) {
   const params = await searchParams;
+  const initialView = normalizeResultsView((await cookies()).get(RESULTS_VIEW_COOKIE)?.value);
   const query = first(params.q).slice(0, 200);
   const overrides: SearchOverrides = {
     brand: first(params.brand).slice(0, 80) || undefined,
@@ -165,9 +168,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Searc
         </div>
       ) : (
         <>
-          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-            {result?.listings.map((listing) => <ListingCard key={listing.id} listing={listing} />)}
-          </div>
+          <SearchResults listings={result?.listings ?? []} initialView={initialView} />
           {result && result.pageCount > 1 && (
             <nav aria-label="Search result pages" className="mt-8 flex justify-center gap-4">
               {result.page > 1 && <Link href={pageHref(query, overrides, result.page - 1)} className="rounded-full border border-border px-4 py-2">Previous</Link>}

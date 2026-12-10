@@ -896,3 +896,13 @@ queries under the input, typing filters the list, clicking one runs it again,
 and each row can be removed or the whole history cleared. Unit tests pin the
 cleaning, dedupe and cap rules, and the browser journey focuses the header box
 and re-runs a stored query to prove the round trip.
+
+Browse results gained a remembered layout switch. A "View" control with list
+and grid buttons sits above the results: list keeps one product per row on
+phones exactly as before, grid shows two per row on phones and leaves the
+four-column desktop grid intact. The choice is stored on the device and
+mirrored to a first-party cookie so the server renders the chosen layout on
+the first paint, with no flash and no hydration mismatch. The browser journey
+switches to grid at a 390px viewport and measures that the first two cards
+share a row, reloads to prove the choice survives, then switches back to list
+and measures the cards stacking.

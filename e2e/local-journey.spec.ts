@@ -783,6 +783,29 @@ test("local browser journey publishes, discovers, messages, reports, moderates, 
     await check(publicPage).toHaveURL(new RegExp("/search\\?q=Motorola%20Edge%202022$"));
     await check(publicPage.locator("article").filter({ hasText: motorolaTitle })).toBeVisible();
 
+    await publicPage.setViewportSize({ width: 390, height: 844 });
+    await publicPage.goto("/search");
+    const browseCards = publicPage.locator("article");
+    await check(await browseCards.count() >= 2).toBe(true);
+    await check(publicPage.getByRole("button", { name: "List view" })).toHaveAttribute("aria-pressed", "true");
+    await publicPage.getByRole("button", { name: "Grid view" }).click();
+    await check(publicPage.getByRole("button", { name: "Grid view" })).toHaveAttribute("aria-pressed", "true");
+    const gridFirst = await browseCards.nth(0).boundingBox();
+    const gridSecond = await browseCards.nth(1).boundingBox();
+    check(gridFirst === null || gridSecond === null).toBe(false);
+    check(Math.abs((gridFirst?.y ?? 0) - (gridSecond?.y ?? 0)) < 2).toBe(true);
+    check((gridSecond?.x ?? 0) > (gridFirst?.x ?? 0)).toBe(true);
+    await publicPage.reload();
+    await check(publicPage.getByRole("button", { name: "Grid view" })).toHaveAttribute("aria-pressed", "true");
+    const reloadedFirst = await browseCards.nth(0).boundingBox();
+    const reloadedSecond = await browseCards.nth(1).boundingBox();
+    check(Math.abs((reloadedFirst?.y ?? 0) - (reloadedSecond?.y ?? 0)) < 2).toBe(true);
+    await publicPage.getByRole("button", { name: "List view" }).click();
+    const listFirst = await browseCards.nth(0).boundingBox();
+    const listSecond = await browseCards.nth(1).boundingBox();
+    check((listSecond?.y ?? 0) > (listFirst?.y ?? 0)).toBe(true);
+    await publicPage.setViewportSize({ width: 1280, height: 720 });
+
     const sitemapResponse = await outsider.page.request.get(`${localAppUrl}/sitemap.xml`);
     check(sitemapResponse.status()).toBe(200);
     const sitemapXml = await sitemapResponse.text();
